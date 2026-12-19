@@ -1,0 +1,33 @@
+# Runs the API and PostgreSQL together:
+#   docker compose up --build
+# Then open http://localhost:8000/docs
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: expenses
+      POSTGRES_PASSWORD: expenses
+      POSTGRES_DB: expenses
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expenses"]
+      interval: 5s
+      retries: 10
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://expenses:expenses@db:5432/expenses
+      # Local development only. Use a real secret (32+ random characters) anywhere else.
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-0123456789}
+    ports:
+      - "8000:8000"
+
+volumes:
+  pgdata:
