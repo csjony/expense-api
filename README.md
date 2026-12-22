@@ -14,7 +14,7 @@ Built with **Python**, **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0** and **Ale
 
 The API ships with **Spendwise**, a small web app at `/` that uses the same endpoints (no build step, plain JavaScript). The interactive API docs are at `/docs`.
 
-With `EXPENSE_DEMO=true` the container loads one made-up person with four months of spending at every start, and the web app offers a one-click sign-in as them. Visitors' own accounts are removed after a week. For hosting, the app also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+With `EXPENSE_DEMO=true` the container loads one made-up person with six months of spending at every start, and the web app offers a one-click sign-in as them. Visitors' own accounts are removed after a week. For hosting, the app also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
 
 ## Features
 

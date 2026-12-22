@@ -1,4 +1,4 @@
-"""The public demo: one made-up person with four months of spending, and one-click sign-in.
+"""The public demo: one made-up person with six months of spending, and one-click sign-in.
 
 Only active with EXPENSE_DEMO=true. `python -m app.demo` reloads the data; the
 container runs it at every start, so the demo resets whenever the free server wakes up.
@@ -48,7 +48,7 @@ def seed(db: Session, today: date | None = None) -> User:
         category = Category(user_id=user.id, name=name)
         db.add(category)
         db.flush()
-        for back in range(4):
+        for back in range(6):
             month = first_of_month(today, back)
             # A little over budget on eating out this month, so the report has something to show.
             amount = budget if not (name == "Eating out" and back == 0) else budget - 70
