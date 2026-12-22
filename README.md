@@ -6,6 +6,16 @@ Built with **Python**, **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0** and **Ale
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
+## Demo
+
+**[See it working](https://csjony.github.io/expense-api/)**: screenshots taken by CI from the running app.
+
+![A month of spending against budgets](https://csjony.github.io/expense-api/shots/month.png)
+
+The API ships with **Spendwise**, a small web app at `/` that uses the same endpoints (no build step, plain JavaScript). The interactive API docs are at `/docs`.
+
+With `EXPENSE_DEMO=true` the container loads one made-up person with four months of spending at every start, and the web app offers a one-click sign-in as them. Visitors' own accounts are removed after a week. For hosting, the app also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+
 ## Features
 
 - Register and sign in (OAuth2 password flow, JWT bearer tokens, Argon2 password hashing)

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendwise: expenses and budgets</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 21l5-6 4 3 5-7' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up data. It resets when the server restarts. <a href="https://github.com/csjony/expense-api">Source on GitHub</a></div>
+<header class="top"><div class="wrap">
+  <span class="brand"><span class="mark">€</span> Spendwise</span>
+  <div id="who" hidden><span id="who-email"></span> <button id="sign-out" type="button">Sign out</button></div>
+</div></header>
+
+<main class="wrap">
+  <section id="signin" class="card narrow" hidden>
+    <h1>Sign in</h1>
+    <div id="demo-box" hidden>
+      <p class="muted">Try it with four months of made-up spending:</p>
+      <button id="demo-button" class="primary wide" type="button">Sign in as the demo user</button>
+      <div class="or">or with your own account</div>
+    </div>
+    <form id="signin-form">
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" minlength="10" required></label>
+      <div class="row"><button class="primary" id="signin-submit">Sign in</button> <button type="button" id="register">Create account</button></div>
+      <p id="signin-error" class="error" role="alert"></p>
+    </form>
+  </section>
+
+  <section id="app" hidden>
+    <div class="month-bar">
+      <button id="prev" type="button" aria-label="Previous month">←</button>
+      <h1 id="month-title"></h1>
+      <button id="next" type="button" aria-label="Next month">→</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Spent</span><strong id="total-spent"></strong></div>
+      <div class="stat"><span>Budgeted</span><strong id="total-budget"></strong></div>
+      <div class="stat"><span>Left</span><strong id="total-left"></strong></div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <h2>By category</h2>
+        <ul id="categories" class="cats"></ul>
+        <form id="cat-form" class="inline"><input id="cat-name" placeholder="New category" maxlength="50" required><button>Add</button></form>
+      </div>
+      <div class="card">
+        <h2>Last six months</h2>
+        <div id="trend" class="trend"></div>
+        <h2 style="margin-top:22px">Add an expense</h2>
+        <form id="exp-form" class="exp-form">
+          <label>Amount <input id="exp-amount" type="number" min="0.01" step="0.01" required></label>
+          <label>Date <input id="exp-date" type="date" required></label>
+          <label>Category <select id="exp-cat"></select></label>
+          <label class="span2">What for <input id="exp-desc" maxlength="200"></label>
+          <button class="primary span2">Add expense</button>
+          <p id="exp-error" class="error span2" role="alert"></p>
+        </form>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Expenses this month</h2>
+      <table id="expenses"><thead><tr><th>Date</th><th>What for</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -18,5 +18,6 @@ RUN useradd --create-home api
 USER api
 
 EXPOSE 8000
-# Apply migrations, then start the server.
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+# Apply migrations, load the demo data when EXPENSE_DEMO=true, then start the server
+# on $PORT (set by Render) or 8000.
+CMD ["sh", "-c", "alembic upgrade head && if [ \"$EXPENSE_DEMO\" = true ]; then python -m app.demo; fi && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
