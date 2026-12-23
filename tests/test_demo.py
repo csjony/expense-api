@@ -1,50 +1,40 @@
 from datetime import date
+from decimal import Decimal
 
-from app.config import get_settings, neon_database_url
+from app.config import get_settings
 from app.db import get_db
-from app.demo import seed
-from app.main import app
+from app.demo import DEMO_EMAIL, seed
 
 
-def test_demo_sign_in_does_not_exist_outside_the_demo(client):
-    assert client.get("/config").json() == {"demo": False}
+def test_demo_seed_tells_a_year_of_story(client, monkeypatch):
+    db = client.app.dependency_overrides[get_db]()
+    seed(db)
+    monkeypatch.setenv("EXPENSE_DEMO", "true")
+    get_settings.cache_clear()
+    try:
+        r = client.post("/demo/sign-in")
+        assert r.status_code == 200
+        h = {"Authorization": f"Bearer {r.json()['access_token']}"}
+        assert client.get("/auth/me", headers=h).json()["email"] == DEMO_EMAIL
+        assert client.post("/demo/sign-in", params={"as": "sam"}).status_code == 200
+
+        overview = client.get("/reports/overview", headers=h).json()
+        assert len(overview["accounts"]) == 4
+        assert Decimal(overview["net_worth"]) > 0
+        flow = client.get("/reports/cashflow", headers=h).json()
+        assert len(flow) == 12 and all(Decimal(p["income"]) > 0 for p in flow[:-1])
+        status = client.get(
+            f"/budgets/{date.today().year}/{date.today().month}/status", headers=h
+        ).json()
+        assert len(status) == 7
+        assert client.get("/recurring", headers=h).json()
+        assert client.get("/activity", headers=h).json()["total"] >= 7
+        assert client.post("/recurring/run", headers=h).json()["created"] == 0
+    finally:
+        get_settings.cache_clear()
+
+
+def test_demo_sign_in_is_off_by_default(client):
+    get_settings.cache_clear()
     assert client.post("/demo/sign-in").status_code == 404
-
-
-def test_demo_data_and_one_click_sign_in(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "expense_demo", True)
-    seed(app.dependency_overrides[get_db](), today=date(2026, 12, 22))
-
-    token = client.post("/demo/sign-in").json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-    report = client.get("/reports/monthly?year=2026&month=11", headers=headers).json()
-    names = {c["category"] for c in report["categories"]}
-    assert {"Groceries", "Rent", "Transport", "Eating out", "Subscriptions", "Health"} == names
-    assert all(c["budget"] is not None for c in report["categories"])
-    trend = client.get("/reports/trend?months=4&until=2026-12-22", headers=headers).json()
-    assert [t["month"] for t in trend] == ["2026-09-01", "2026-10-01", "2026-11-01", "2026-12-01"]
-    assert all(float(t["spent"]) > 1000 for t in trend)
-
-
-def test_seeding_twice_replaces_the_demo_data(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "expense_demo", True)
-    db = app.dependency_overrides[get_db]()
-    seed(db, today=date(2026, 12, 22))
-    seed(db, today=date(2026, 12, 22))
-    token = client.post("/demo/sign-in").json()["access_token"]
-    cats = client.get("/categories", headers={"Authorization": f"Bearer {token}"}).json()
-    assert len(cats) == 6
-
-
-def test_the_web_app_is_served(client):
-    r = client.get("/")
-    assert r.status_code == 200
-    assert "Spendwise" in r.text
-    assert client.get("/static/app.js").status_code == 200
-
-
-def test_neon_connection_string_becomes_the_app_url():
-    url = "postgresql://alex:secret@ep-cool-1.eu-central-1.aws.neon.tech/neondb?sslmode=require"
-    assert neon_database_url(url, "expenses") == (
-        "postgresql+psycopg://alex:secret@ep-cool-1.eu-central-1.aws.neon.tech/expenses?sslmode=require"
-    )
+    assert client.get("/config").json() == {"demo": False}

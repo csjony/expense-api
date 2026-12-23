@@ -50,9 +50,28 @@ def signup(client: TestClient, email: str = "ana@example.com", currency: str = "
     """Registers a user and returns the Authorization header for them."""
     password = "correct horse battery"
     r = client.post(
-        "/auth/register", json={"email": email, "password": password, "currency": currency}
+        "/auth/register",
+        json={"email": email, "password": password, "currency": currency, "name": email[:3]},
     )
     assert r.status_code == 201, r.text
     r = client.post("/auth/token", data={"username": email, "password": password})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def first_account(client: TestClient, headers: dict) -> int:
+    return client.get("/accounts", headers=headers).json()[0]["id"]
+
+
+def category_id(client: TestClient, headers: dict, name: str) -> int:
+    return next(
+        c["id"] for c in client.get("/categories", headers=headers).json() if c["name"] == name
+    )
+
+
+def spend(client: TestClient, headers: dict, amount: str, day: str, **extra) -> dict:
+    body = {"account_id": first_account(client, headers), "amount": amount, "occurred_on": day}
+    body.update(extra)
+    r = client.post("/transactions", json=body, headers=headers)
+    assert r.status_code == 201, r.text
+    return r.json()

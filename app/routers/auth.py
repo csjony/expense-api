@@ -6,26 +6,68 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import User
+from app.models import Account, Category, Household, Invite, User
 from app.schemas import Token, UserCreate, UserOut
+from app.scope import audit
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# A new household starts with these, so the app is useful on the first visit.
+STARTER_CATEGORIES = [
+    ("Groceries", "expense", "#16a34a"),
+    ("Housing", "expense", "#2563eb"),
+    ("Transport", "expense", "#0891b2"),
+    ("Eating out", "expense", "#ea580c"),
+    ("Subscriptions", "expense", "#7c3aed"),
+    ("Health", "expense", "#db2777"),
+    ("Shopping", "expense", "#ca8a04"),
+    ("Salary", "income", "#059669"),
+]
+
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(body: UserCreate, db: Session = Depends(get_db)) -> User:
-    user = User(
-        email=body.email.lower(),
-        password_hash=hash_password(body.password),
-        currency=body.currency,
-    )
+    """Creates an account. If someone invited this email, it joins their household with the
+    invited role; otherwise it gets a new household with a starter account and categories."""
+    email = body.email.lower()
+    invite = db.scalar(select(Invite).where(Invite.email == email).order_by(Invite.id))
+    if invite is not None:
+        user = User(
+            email=email,
+            name=body.name,
+            password_hash=hash_password(body.password),
+            household_id=invite.household_id,
+            role=invite.role,
+        )
+        db.delete(invite)
+    else:
+        household = Household(
+            name=f"{body.name or email.split('@')[0]}'s household", currency=body.currency
+        )
+        db.add(household)
+        db.flush()
+        user = User(
+            email=email,
+            name=body.name,
+            password_hash=hash_password(body.password),
+            household_id=household.id,
+            role="owner",
+        )
+        db.add(Account(household_id=household.id, name="Main account", kind="checking"))
+        db.add_all(
+            Category(household_id=household.id, name=n, kind=k, color=c)
+            for n, k, c in STARTER_CATEGORIES
+        )
     db.add(user)
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "That email is already registered") from None
+    audit(db, user, "member.joined", "user", user.id, f"{user.name or user.email} joined")
+    db.commit()
+    db.refresh(user)
     return user
 
 
