@@ -1,16 +1,51 @@
+<div align="center">
+
 # Spendwise
 
-**Household money tracking: accounts, budgets that warn early, recurring bills, bank CSV import and spending insights, shared between the people who live together.**
+**Household money tracking with budgets that warn early, recurring bills, bank CSV import and spending insights.**
 
-A FastAPI and PostgreSQL REST API with a web app on top, JWT sign-in, roles, an audit log, 25 tests against a real database, Docker and CI.
+<p><a href="https://spendwise-demo-4cq2.onrender.com/"><img alt="Live app" src="https://img.shields.io/badge/Live%20app-open-0f766e?style=for-the-badge"></a>
+<a href="https://csjony.github.io/expense-api/"><img alt="Demo site" src="https://img.shields.io/badge/Demo%20site-see%20it%20run-1e293b?style=for-the-badge"></a></p>
+
+<p><a href="https://github.com/csjony/expense-api/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/csjony/expense-api/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://github.com/csjony/expense-api/actions/workflows/pages.yml"><img alt="Demo site build" src="https://github.com/csjony/expense-api/actions/workflows/pages.yml/badge.svg"></a><br>
+<img alt="Python 3.12" src="https://img.shields.io/badge/Python%203.12-3776AB?style=flat-square&logo=python&logoColor=white">
+<img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white">
+<img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white">
+<img alt="SQLAlchemy 2" src="https://img.shields.io/badge/SQLAlchemy%202-D71F00?style=flat-square">
+<img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white">
+<img alt="pytest" src="https://img.shields.io/badge/pytest-0A9EDC?style=flat-square&logo=pytest&logoColor=white">
+<img alt="license MIT" src="https://img.shields.io/badge/license%20MIT-64748b?style=flat-square"></p>
+
+</div>
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
-**[Open the live app](https://spendwise-demo-4cq2.onrender.com/)**: one click signs you in to a made-up household with a year of data. It runs on a free server that sleeps when idle, so the first visit can take about a minute, and the data resets when it restarts.
+![Spendwise walkthrough: overview, transactions, budgets, CSV import, insights and household roles](docs/walkthrough.gif)
 
-**[See it working](https://csjony.github.io/expense-api/)**: screenshots taken by CI from the running app on every push. API docs are at [`/docs`](https://spendwise-demo-4cq2.onrender.com/docs).
+A FastAPI and PostgreSQL REST API with a web app on top: JWT sign-in, household roles, an audit log, Alembic migrations, 25 tests against a real database, Docker and CI. API docs are at [`/docs`](https://spendwise-demo-4cq2.onrender.com/docs).
 
-![The overview: net worth, alerts, cash flow and what's coming up](https://csjony.github.io/expense-api/shots/overview.png)
+The live app runs on a free server that sleeps when idle, so the first visit can take about a minute; the data is made up and resets when it restarts. The demo site opens instantly: screenshots CI takes of the running app on every push.
+
+## For reviewers
+
+**What it shows, in 30 seconds**
+
+- Multi-tenant data access done in one place: every query is scoped to the caller's household, and other households' records return 404, not 403.
+- Money handled as `NUMERIC` and `Decimal`, with reports computed in SQL (`GROUP BY`, `FILTER`, `generate_series`).
+- Concurrency and idempotency: recurring bills book once under row locks, and re-importing the same bank statement adds nothing.
+- Migrations that move real data, tested by building the test database from them.
+
+**Code worth reading**
+
+| File | Why |
+| --- | --- |
+| [`app/scope.py`](app/scope.py) | Household scoping, role checks and the audit helper every router uses |
+| [`app/routers/budgets.py`](app/routers/budgets.py#L82) | Budget pace: projects the month end from day-to-day spending plus bills still due |
+| [`app/routers/recurring.py`](app/routers/recurring.py#L50) | Books due payments exactly once with `SELECT ... FOR UPDATE` |
+| [`app/routers/imports.py`](app/routers/imports.py#L200) | CSV import: format detection and per-row fingerprints for de-duplication |
+| [`alembic/versions/0002_households_accounts.py`](alembic/versions/0002_households_accounts.py) | A migration that turns single users into households and moves their data |
+| [`tests/test_household.py`](tests/test_household.py) | Isolation between households and role enforcement |
 
 ## What it does
 
