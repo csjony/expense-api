@@ -8,6 +8,8 @@ Built with **Python**, **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0** and **Ale
 
 ## Demo
 
+**[Open the live app](https://spendwise-demo-4cq2.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+
 **[See it working](https://csjony.github.io/expense-api/)**: screenshots taken by CI from the running app.
 
 ![A month of spending against budgets](https://csjony.github.io/expense-api/shots/month.png)
