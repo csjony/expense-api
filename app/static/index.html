@@ -3,70 +3,94 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spendwise: expenses and budgets</title>
+<title>Spendwise: household money, sorted</title>
+<meta name="description" content="Shared household budgeting: accounts, budgets with pace alerts, recurring payments, bank CSV import and spending insights.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M9 21l5-6 4 3 5-7' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up data. It resets when the server restarts. <a href="https://github.com/csjony/expense-api">Source on GitHub</a></div>
-<header class="top"><div class="wrap">
-  <span class="brand"><span class="mark">€</span> Spendwise</span>
-  <div id="who" hidden><span id="who-email"></span> <button id="sign-out" type="button">Sign out</button></div>
-</div></header>
+<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up data. It resets whenever the server restarts. <a href="https://github.com/csjony/expense-api">Source on GitHub</a></div>
 
-<main class="wrap">
-  <section id="signin" class="card narrow" hidden>
-    <h1>Sign in</h1>
-    <div id="demo-box" hidden>
-      <p class="muted">Try it with six months of made-up spending:</p>
-      <button id="demo-button" class="primary wide" type="button">Sign in as the demo user</button>
-      <div class="or">or with your own account</div>
-    </div>
-    <form id="signin-form">
-      <label>Email <input id="email" type="email" autocomplete="username" required></label>
-      <label>Password <input id="password" type="password" autocomplete="current-password" minlength="10" required></label>
-      <div class="row"><button class="primary" id="signin-submit">Sign in</button> <button type="button" id="register">Create account</button></div>
-      <p id="signin-error" class="error" role="alert"></p>
-    </form>
-  </section>
-
-  <section id="app" hidden>
-    <div class="month-bar">
-      <button id="prev" type="button" aria-label="Previous month">←</button>
-      <h1 id="month-title"></h1>
-      <button id="next" type="button" aria-label="Next month">→</button>
-    </div>
-    <div class="stats">
-      <div class="stat"><span>Spent</span><strong id="total-spent"></strong></div>
-      <div class="stat"><span>Budgeted</span><strong id="total-budget"></strong></div>
-      <div class="stat"><span>Left</span><strong id="total-left"></strong></div>
-    </div>
-    <div class="grid">
-      <div class="card">
-        <h2>By category</h2>
-        <ul id="categories" class="cats"></ul>
-        <form id="cat-form" class="inline"><input id="cat-name" placeholder="New category" maxlength="50" required><button>Add</button></form>
+<!-- Landing page -->
+<div id="landing" hidden>
+  <header class="land-top wrap">
+    <span class="brand"><span class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 21l5-6 4 3 5-7" /></svg></span> Spendwise</span>
+    <nav><a href="#features">Features</a><a href="/docs">API docs</a><a href="https://github.com/csjony/expense-api">GitHub</a><a href="#sign-in" class="btn ghost">Sign in</a></nav>
+  </header>
+  <section class="hero wrap">
+    <div class="hero-text">
+      <p class="eyebrow">Household money, sorted</p>
+      <h1>See where your money goes, together.</h1>
+      <p class="lead">Spendwise brings every account into one place, books your bills on time, imports your bank statements and tells you when a budget is heading over, before it does.</p>
+      <div class="hero-cta" id="demo-cta" hidden>
+        <button class="btn primary big" data-demo="maya" type="button">Try the live demo</button>
+        <button class="btn ghost big" data-demo="sam" type="button">Sign in as Sam</button>
       </div>
-      <div class="card">
-        <h2>Last six months</h2>
-        <div id="trend" class="trend"></div>
-        <h2 style="margin-top:22px">Add an expense</h2>
-        <form id="exp-form" class="exp-form">
-          <label>Amount <input id="exp-amount" type="number" min="0.01" step="0.01" required></label>
-          <label>Date <input id="exp-date" type="date" required></label>
-          <label>Category <select id="exp-cat"></select></label>
-          <label class="span2">What for <input id="exp-desc" maxlength="200"></label>
-          <button class="primary span2">Add expense</button>
-          <p id="exp-error" class="error span2" role="alert"></p>
-        </form>
+      <p class="muted small" id="demo-note" hidden>A year of made-up data for Maya and Sam's household. No sign-up needed.</p>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="mock">
+        <div class="mock-kpis"><div><span>Net worth</span><b>€14,820</b></div><div><span>Saved this month</span><b>31%</b></div></div>
+        <svg viewBox="0 0 300 120" class="mock-chart">
+          <g class="bars"><rect x="10" y="40" width="14" height="80"/><rect x="34" y="52" width="14" height="68"/><rect x="58" y="36" width="14" height="84"/><rect x="82" y="58" width="14" height="62"/><rect x="106" y="30" width="14" height="90"/><rect x="130" y="48" width="14" height="72"/><rect x="154" y="26" width="14" height="94"/><rect x="178" y="44" width="14" height="76"/><rect x="202" y="38" width="14" height="82"/><rect x="226" y="54" width="14" height="66"/><rect x="250" y="34" width="14" height="86"/><rect x="274" y="46" width="14" height="74"/></g>
+          <path d="M17 70 L41 64 L65 74 L89 60 L113 66 L137 52 L161 62 L185 50 L209 58 L233 44 L257 52 L281 40" class="line"/>
+        </svg>
+        <div class="mock-alert">Eating out is at 92% of its budget</div>
       </div>
     </div>
-    <div class="card">
-      <h2>Expenses this month</h2>
-      <table id="expenses"><thead><tr><th>Date</th><th>What for</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="features" class="features wrap">
+    <article><h3>All your accounts</h3><p>Checking, savings, credit card and cash, with balances and transfers that move money without counting it as spending.</p></article>
+    <article><h3>Budgets that warn early</h3><p>Each budget projects where the month will end at today's pace, and warns you while there's still time to change course.</p></article>
+    <article><h3>Bills on autopilot</h3><p>Rent, salary and subscriptions book themselves on their day, exactly once, even when two of you are signed in.</p></article>
+    <article><h3>Bank CSV import</h3><p>Drop in a statement from almost any bank. Spendwise reads the format, suggests categories and skips rows it already has.</p></article>
+    <article><h3>Insights, not just totals</h3><p>Month against month, day by day: the merchants and categories that moved, your savings rate and what subscriptions cost.</p></article>
+    <article><h3>Shared and accountable</h3><p>Invite your partner or accountant as owner, member or read-only viewer. Every change lands in an activity log.</p></article>
+  </section>
+  <section id="sign-in" class="auth wrap">
+    <div class="card auth-card">
+      <h2 id="auth-title">Sign in</h2>
+      <form id="auth-form">
+        <label id="name-field" hidden>Your name <input id="name" autocomplete="name" maxlength="80"></label>
+        <label>Email <input id="email" type="email" autocomplete="username" required></label>
+        <label>Password <input id="password" type="password" autocomplete="current-password" minlength="10" required></label>
+        <button class="btn primary wide" id="auth-submit">Sign in</button>
+        <p class="muted small center"><button type="button" class="link" id="auth-switch">New here? Create an account</button></p>
+        <p id="auth-error" class="error" role="alert"></p>
+      </form>
     </div>
   </section>
-</main>
+  <footer class="land-foot wrap muted small">Spendwise is a portfolio project built with AI-assisted engineering. FastAPI, PostgreSQL and plain JavaScript. <a href="https://github.com/csjony/expense-api">Source</a></footer>
+</div>
+
+<!-- The app -->
+<div id="shell" hidden>
+  <aside class="side">
+    <span class="brand"><span class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 21l5-6 4 3 5-7" /></svg></span> Spendwise</span>
+    <nav id="nav">
+      <a href="#/overview" data-view="overview">Overview</a>
+      <a href="#/transactions" data-view="transactions">Transactions</a>
+      <a href="#/accounts" data-view="accounts">Accounts</a>
+      <a href="#/budgets" data-view="budgets">Budgets</a>
+      <a href="#/recurring" data-view="recurring">Recurring</a>
+      <a href="#/insights" data-view="insights">Insights</a>
+      <a href="#/import" data-view="import">Import</a>
+      <a href="#/activity" data-view="activity">Activity</a>
+      <a href="#/settings" data-view="settings">Household</a>
+    </nav>
+    <div class="side-foot">
+      <div class="me"><span class="avatar" id="me-avatar"></span><div><b id="me-name"></b><span id="me-role" class="muted small"></span></div></div>
+      <button id="sign-out" class="btn ghost wide" type="button">Sign out</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="main-top"><h1 id="view-title"></h1><div id="view-actions" class="actions"></div></header>
+    <div id="view"></div>
+  </main>
+</div>
+
+<dialog id="modal"><form method="dialog" id="modal-form"><h2 id="modal-title"></h2><div id="modal-body"></div><p id="modal-error" class="error" role="alert"></p><div class="modal-actions"><button value="cancel" class="btn ghost" formnovalidate>Cancel</button><button value="ok" class="btn primary" id="modal-ok">Save</button></div></form></dialog>
+<div id="toast" class="toast" role="status" hidden></div>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -1,133 +1,140 @@
-# Expense API
+# Spendwise
 
-A REST API for tracking expenses, setting monthly budgets per category and getting spending reports.
+**Household money tracking: accounts, budgets that warn early, recurring bills, bank CSV import and spending insights, shared between the people who live together.**
 
-Built with **Python**, **FastAPI**, **PostgreSQL**, **SQLAlchemy 2.0** and **Alembic**, with JWT auth, pytest tests against a real database, Docker and GitHub Actions CI.
+A FastAPI and PostgreSQL REST API with a web app on top, JWT sign-in, roles, an audit log, 25 tests against a real database, Docker and CI.
 
 > Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
 
-## Demo
+**[Open the live app](https://spendwise-demo-4cq2.onrender.com/)**: one click signs you in to a made-up household with a year of data. It runs on a free server that sleeps when idle, so the first visit can take about a minute, and the data resets when it restarts.
 
-**[Open the live app](https://spendwise-demo-4cq2.onrender.com/)**: runs on a free server that sleeps when idle, so the first visit can take about a minute. The data is made up and resets when it restarts.
+**[See it working](https://csjony.github.io/expense-api/)**: screenshots taken by CI from the running app on every push. API docs are at [`/docs`](https://spendwise-demo-4cq2.onrender.com/docs).
 
-**[See it working](https://csjony.github.io/expense-api/)**: screenshots taken by CI from the running app.
+![The overview: net worth, alerts, cash flow and what's coming up](https://csjony.github.io/expense-api/shots/overview.png)
 
-![A month of spending against budgets](https://csjony.github.io/expense-api/shots/month.png)
+## What it does
 
-The API ships with **Spendwise**, a small web app at `/` that uses the same endpoints (no build step, plain JavaScript). The interactive API docs are at `/docs`.
+| | |
+| --- | --- |
+| **Households and roles** | Everyone in a household sees the same money. Owners invite people as owner, member or viewer (read-only, for an accountant). The last owner can't be demoted. |
+| **Accounts and transfers** | Checking, savings, credit card and cash, each with a live balance and month-end history. A transfer is two linked rows that move money without counting as income or spending, and deleting one side deletes both. |
+| **Transactions** | Income and expenses with merchant, category, notes and tags. Search, filter by account, category, type, dates, amount and tag, sort, page, and export what matches to CSV. |
+| **Budgets that warn early** | Per category per month. Day-to-day spending is projected to the month end at the current pace, bills still due are added as known amounts, and the budget warns when that lands over, or at 90%. |
+| **Recurring payments** | Rent, salary and subscriptions book themselves on their day. Monthly rules keep their day (the 31st lands on the 30th in April and back on the 31st in May). Booking takes a row lock, so two people opening the app at once can't book a bill twice. |
+| **Bank CSV import** | Reads comma or semicolon files, signed amounts or debit and credit columns, ISO, dotted and slashed dates, and `1.234,56` as well as `1,234.56`. Shows a preview first, suggests categories from earlier transactions with the same merchant, and fingerprints rows so importing the same statement twice adds nothing. |
+| **Insights** | Spending through the month against last month, day by day; categories and merchants that moved; largest payments; savings rate; what subscriptions cost per month; 12 months of cash flow. |
+| **Activity log** | Every change, with who made it, written in the same database transaction as the change. |
 
-With `EXPENSE_DEMO=true` the container loads one made-up person with six months of spending at every start, and the web app offers a one-click sign-in as them. Visitors' own accounts are removed after a week. For hosting, the app also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+## Architecture
 
-## Features
+```mermaid
+flowchart LR
+  B[Browser: Spendwise web app<br/>plain JS, SVG charts] -->|JSON over HTTPS, bearer JWT| A
+  subgraph A[FastAPI app]
+    R[Routers<br/>auth, household, accounts, transactions,<br/>budgets, recurring, imports, reports, activity] --> S[scope.py<br/>household scoping, roles, audit]
+    S --> M[SQLAlchemy 2.0 models]
+  end
+  M --> P[(PostgreSQL<br/>constraints, partial unique index,<br/>generate_series, FILTER, FOR UPDATE)]
+  AL[Alembic migrations] --> P
+```
 
-- Register and sign in (OAuth2 password flow, JWT bearer tokens, Argon2 password hashing)
-- Categories, and expenses with amount, date, category and description
-- Filter expenses by date range and category, with pagination
-- Monthly budgets per category
-- **Monthly report:** spent, budget and remaining per category
-- **Trend report:** total per month for the last N months, including months with no spending
-- Every user sees only their own data
-- Interactive API docs at `/docs` (Swagger UI) and `/redoc`
+```
+app/
+  main.py          FastAPI app, routers, /health, the web app at /
+  models.py        Household, User, Invite, Account, Category, Transaction, Budget,
+                   RecurringRule, AuditEvent
+  schemas.py       Pydantic models for requests and responses (validation lives here)
+  scope.py         Household scoping, role checks, the audit helper
+  security.py      Argon2id hashing, JWT create and verify
+  routers/         One file per area of the API
+  demo.py          The public demo's made-up household and its year of money
+  static/          The web app: index.html, app.css, app.js
+alembic/versions/  0001 the original single-user schema, 0002 households and the rest
+tests/             pytest against a real PostgreSQL database
+```
+
+Every request is scoped to the caller's household in one place (`scope.py`): records from another household return `404`, the same as missing ones, so ids can't be probed, and viewers get `403` on any write.
+
+### Design decisions
+
+- **Money is `NUMERIC(12,2)` and `Decimal`, never float.** Amounts are always positive; a `direction` of +1 or −1 says which way the money moved, so a balance is one `SUM(direction * amount)`.
+- **Transfers are not spending.** Reports count `income` and `expense` only, so moving €800 to savings or paying off the card doesn't look like an €800 expense.
+- **Reports are computed in SQL.** Monthly totals use `GROUP BY` and `FILTER`, cash flow uses `generate_series` so empty months show zeros, and account history computes six month-end balances in one query.
+- **The schema migrates real data.** Migration 0002 turns each existing user into a household with a main account and moves their expenses, categories and budgets across; its downgrade restores the original tables. The tests build the schema by running the migrations, so a broken one fails CI.
+- **Imports are idempotent.** Each row's fingerprint (date, amount, normalised merchant and how often that same row appears in the file) is stored under a partial unique index per account.
+- **Rules live in the database too.** Check constraints keep amounts positive and budget months on the first day; unique constraints stop duplicate accounts, categories and budgets; budgets are an upsert, so repeating a `PUT` is safe.
+
+### Security
+
+- Argon2id password hashing, HS256 JWTs with the algorithm pinned and `sub` and `exp` required; the secret must be at least 32 characters or the app won't start.
+- Sign-in gives the same answer for a wrong password and an unknown email.
+- Roles are checked on the server for every write, not only hidden in the web app.
+- Uploads are capped at 2 MB and parsed as text, never executed. Input lengths, currency codes, colours, amounts and dates are validated.
+- The Docker image runs as a non-root user; secrets come from environment variables.
 
 ## Quick start
 
-With Docker:
-
 ```bash
-docker compose up --build
+docker compose up --build        # API and web app on http://localhost:8000
 ```
 
-Open http://localhost:8000/docs. Migrations run automatically when the API container starts.
-
-Without Docker (Python 3.11+ and a running PostgreSQL):
+Without Docker (Python 3.11+ and PostgreSQL):
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 cp .env.example .env              # set DATABASE_URL and JWT_SECRET
 alembic upgrade head
+EXPENSE_DEMO=true python -m app.demo   # optional: load the demo household
 uvicorn app.main:app --reload
 ```
 
-## Try it
+With `EXPENSE_DEMO=true` the container loads the demo household at every start and the web app offers a one-click sign-in as Maya or Sam. Visitors' own households are removed after a week. For hosting, the app also accepts a Neon connection string (`NEON_URL`) plus a database name (`DEMO_DB`) in place of `DATABASE_URL`.
+
+## Try the API
 
 ```bash
-# Register, then sign in
 curl -X POST localhost:8000/auth/register -H 'content-type: application/json' \
-  -d '{"email":"demo@example.com","password":"a long demo password"}'
+  -d '{"email":"ana@example.com","password":"a long demo password","name":"Ana"}'
 TOKEN=$(curl -s -X POST localhost:8000/auth/token \
-  -d 'username=demo@example.com&password=a long demo password' | jq -r .access_token)
+  -d 'username=ana@example.com&password=a long demo password' | jq -r .access_token)
+H="Authorization: Bearer $TOKEN"
 
-# Add a category, an expense and a budget
-curl -X POST localhost:8000/categories -H "Authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"name":"Food"}'
-curl -X POST localhost:8000/expenses -H "Authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' \
-  -d '{"amount":"18.40","spent_on":"2026-12-03","category_id":1,"description":"Groceries"}'
-curl -X PUT localhost:8000/budgets/2026/12/1 -H "Authorization: Bearer $TOKEN" \
-  -H 'content-type: application/json' -d '{"amount":"300"}'
-
-# Reports
-curl "localhost:8000/reports/monthly?year=2026&month=12" -H "Authorization: Bearer $TOKEN"
-curl "localhost:8000/reports/trend?months=6" -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8000/accounts -H "$H"                       # the starter account
+curl -s -X POST localhost:8000/transactions -H "$H" -H 'content-type: application/json' \
+  -d '{"account_id":1,"amount":"18.40","occurred_on":"2026-12-03","merchant":"Fresh Market"}'
+curl -s -X POST localhost:8000/imports/csv -H "$H" \
+  -F account_id=1 -F commit=false -F file=@statement.csv        # preview an import
+curl -s localhost:8000/budgets/2026/12/status -H "$H"           # pace and warnings
+curl -s localhost:8000/reports/insights -H "$H"
 ```
 
 ## Endpoints
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/auth/register` | Create an account |
-| POST | `/auth/token` | Sign in, returns a bearer token |
-| GET | `/auth/me` | The signed-in user |
-| GET, POST | `/categories` | List or create categories |
-| DELETE | `/categories/{id}` | Delete a category (its expenses become uncategorised) |
-| GET, POST | `/expenses` | List (filters: `from`, `to`, `category_id`, `limit`, `offset`) or create |
-| GET, PUT, DELETE | `/expenses/{id}` | Read, replace or delete one expense |
-| PUT, DELETE | `/budgets/{year}/{month}/{category_id}` | Set or remove a monthly budget |
-| GET | `/budgets/{year}/{month}` | Budgets for a month |
-| GET | `/reports/monthly?year=&month=` | Spent vs budget per category |
-| GET | `/reports/trend?months=&until=` | Total per month |
+| POST | `/auth/register`, `/auth/token` | Create an account (joins a household if invited), sign in |
+| GET | `/auth/me` | The signed-in user, role and household |
+| GET, PUT | `/household` | Members and invites; rename, change currency (owner) |
+| POST, DELETE | `/household/invites` | Invite by email with a role, or withdraw (owner) |
+| PUT | `/household/members/{id}` | Change a member's role (owner) |
+| GET, POST, PUT | `/accounts` | Accounts with balance, count and month-end history |
+| GET, POST, PUT, DELETE | `/categories` | Income and expense categories with colours |
+| GET, POST | `/transactions` | Search, filter, sort, page, totals; add income or an expense |
+| GET, PUT, DELETE | `/transactions/{id}` | One transaction (deleting a transfer removes both sides) |
+| GET | `/transactions/export.csv` | Everything that matches the filters, as CSV |
+| POST | `/transfers` | Move money between two accounts |
+| GET, POST, PUT, DELETE | `/recurring` | Recurring payments and income |
+| POST | `/recurring/run` | Book everything due, once |
+| GET, PUT, DELETE | `/budgets/{year}/{month}[/{category_id}]` | Budgets per month |
+| GET | `/budgets/{year}/{month}/status` | Spent, left, projected month end, level |
+| POST | `/imports/csv` | Preview (`commit=false`) or import a bank CSV |
+| GET | `/reports/overview` | Everything the dashboard shows, in one request |
+| GET | `/reports/monthly`, `/reports/cashflow`, `/reports/trend`, `/reports/insights` | Reports |
+| GET | `/activity` | The household's change log |
 | GET | `/health` | Liveness and database check |
 
-## How it works
-
-```
-app/
-  main.py          FastAPI app, routers, /health
-  config.py        Settings from environment variables (pydantic-settings)
-  db.py            Engine, session factory, one session per request
-  models.py        SQLAlchemy models: users, categories, expenses, budgets
-  schemas.py       Pydantic models for requests and responses (validation lives here)
-  security.py      Argon2 hashing, JWT create and verify
-  deps.py          get_current_user: turns the bearer token into a User
-  routers/         auth, categories, expenses, budgets, reports
-alembic/versions/  Database migrations
-tests/             pytest, against a real PostgreSQL database
-```
-
-A request goes like this: FastAPI validates the body against a Pydantic schema, `get_current_user` checks the token and loads the user, and the route opens a database session through `get_db`. Every query filters by that user's id. The session is closed when the request ends.
-
-### Design decisions
-
-- **Money is `NUMERIC(12,2)` and `Decimal`, never float**, so totals don't drift by a cent. Amounts are returned as strings (`"18.40"`) to keep them exact in JSON.
-- **Rules are in the database as well as the code.** Check constraints keep amounts positive and budget months on the first day. Unique constraints stop duplicate categories and budgets. Foreign keys cascade on user deletion, and set expenses to uncategorised when a category goes.
-- **Reports are computed in SQL.** The monthly report groups in the database. The trend report uses `generate_series` to produce every month in the range, so months with no spending show `0` instead of disappearing.
-- **Budgets use an upsert** (`INSERT … ON CONFLICT DO UPDATE`), so repeating the same `PUT` is safe.
-- **An index on `(user_id, spent_on)`** matches the most common query: one user's expenses in a date range.
-- **Migrations are the source of truth.** The tests build the schema by running the Alembic migrations, so a broken migration fails CI.
-
-### Security
-
-- Passwords are hashed with Argon2id (via `pwdlib`), the current OWASP recommendation.
-- JWTs are signed with HS256. Decoding pins the algorithm and requires `sub` and `exp`. The secret must be at least 32 characters, or the app won't start.
-- Sign-in gives the same answer for a wrong password and an unknown email, so emails can't be probed.
-- Another user's expense or category returns `404`, the same as a missing one, so ids can't be probed either.
-- Inputs are validated: email format, password length (10 to 128), currency code, amount scale, text lengths.
-- The Docker image runs as a non-root user. Secrets come from environment variables, never from the code.
-
 ## Tests
-
-The tests need PostgreSQL, because the reports use Postgres-only SQL. Point them at an empty database:
 
 ```bash
 createdb expenses_test
@@ -136,14 +143,13 @@ pytest -q
 ruff check . && ruff format --check .
 ```
 
-Each test runs inside a transaction that's rolled back afterwards, so tests don't affect each other. They cover sign-up and sign-in, validation, filters and pagination, data isolation between users, budgets and both reports.
+Each test runs in a transaction that's rolled back afterwards. They cover sign-up, invites and roles, isolation between households, balances through income, spending and transfers, filters and export, budget pace, cash flow with empty months, insights, recurring booking exactly once, CSV preview, import and de-duplication, and the demo data itself.
 
-CI (`.github/workflows/ci.yml`) runs lint, format check and the tests against a PostgreSQL service container, and builds the Docker image.
+CI (`.github/workflows/ci.yml`) runs lint, the format check and the tests against a PostgreSQL service and builds the Docker image. The Demo site workflow starts the app in Docker, drives it with Playwright and publishes the screenshots to GitHub Pages.
 
 ## What I'd add next
 
-- Refresh tokens and token revocation, plus rate limiting on `/auth/token`
-- Multi-currency expenses with stored exchange rates
-- CSV import and export
-- Async SQLAlchemy if the workload became I/O-heavy
-- Structured logging and OpenTelemetry tracing
+- Bank connections through an open-banking aggregator in place of CSV files
+- Splitting a shared expense between members, with who owes whom
+- Refresh tokens, rate limiting on sign-in and email delivery for invites
+- Multi-currency accounts with stored exchange rates

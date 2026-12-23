@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "expense-api"
-version = "0.1.0"
-description = "Expense tracking REST API with budgets and monthly reports. FastAPI + PostgreSQL."
+version = "2.0.0"
+description = "Spendwise: household money tracking API with accounts, budgets, recurring payments, CSV import and insights. FastAPI + PostgreSQL."
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",

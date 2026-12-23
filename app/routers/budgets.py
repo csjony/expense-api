@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Budget, Category, Transaction, User
+from app.models import Budget, Category, RecurringRule, Transaction, User
 from app.routers.categories import get_own_category
+from app.routers.recurring import advance
 from app.schemas import BudgetIn, BudgetOut, BudgetStatus
 from app.scope import audit, money, require_writer
 
@@ -18,7 +19,8 @@ router = APIRouter(prefix="/budgets", tags=["budgets"])
 
 Year = Path(ge=2000, le=2100)
 Month = Path(ge=1, le=12)
-WARN_AT = 80  # percent of the budget
+WARN_AT = 90  # percent of the budget
+ZERO = Decimal("0")
 
 
 @router.put("/{year}/{month}/{category_id}", response_model=BudgetOut)
@@ -85,17 +87,38 @@ def budget_status(
     end = date(year, month, days)
     # How far through the month we are: a past month is over, a future one hasn't started.
     elapsed = days if today > end else (0 if today < start else today.day)
-    spent = dict(
-        db.execute(
-            select(Transaction.category_id, func.sum(Transaction.amount))
-            .where(
-                Transaction.household_id == user.household_id,
-                Transaction.kind == "expense",
-                Transaction.occurred_on.between(start, end),
-            )
-            .group_by(Transaction.category_id)
-        ).all()
-    )
+    # Recurring payments are known in advance, so only day-to-day spending is projected
+    # at today's pace; bills still to come this month are added as they are.
+    variable: dict[int, Decimal] = {}
+    fixed: dict[int, Decimal] = {}
+    for category_id, is_recurring, total in db.execute(
+        select(
+            Transaction.category_id,
+            Transaction.recurring_id.is_not(None),
+            func.sum(Transaction.amount),
+        )
+        .where(
+            Transaction.household_id == user.household_id,
+            Transaction.kind == "expense",
+            Transaction.occurred_on.between(start, end),
+        )
+        .group_by(Transaction.category_id, Transaction.recurring_id.is_not(None))
+    ):
+        (fixed if is_recurring else variable)[category_id] = total
+    pending: dict[int, Decimal] = {}
+    for rule in db.scalars(
+        select(RecurringRule).where(
+            RecurringRule.household_id == user.household_id,
+            RecurringRule.active.is_(True),
+            RecurringRule.kind == "expense",
+            RecurringRule.next_date <= end,
+        )
+    ).unique():
+        day = rule.next_date
+        while day <= end:
+            if day >= start and day > today:
+                pending[rule.category_id] = pending.get(rule.category_id, ZERO) + rule.amount
+            day = advance(day, rule.cadence, rule.next_date.day)
     rows = db.execute(
         select(Budget, Category)
         .join(Category, Category.id == Budget.category_id)
@@ -104,8 +127,10 @@ def budget_status(
     ).all()
     out = []
     for budget, category in rows:
-        used = spent.get(category.id, Decimal("0"))
-        projected = used if elapsed in (0, days) else used / elapsed * days
+        day_to_day = variable.get(category.id, ZERO)
+        used = day_to_day + fixed.get(category.id, ZERO)
+        paced = day_to_day if elapsed in (0, days) else day_to_day / elapsed * days
+        projected = paced + fixed.get(category.id, ZERO) + pending.get(category.id, ZERO)
         percent = (
             int((used / budget.amount * 100).to_integral_value(ROUND_HALF_UP))
             if budget.amount
@@ -141,7 +166,7 @@ def get_status(
     db: Session = Depends(get_db),
 ) -> list[BudgetStatus]:
     """Each budget with what's spent, what's left, and where spending will end up at the
-    month's end at its current pace. `level` is `warning` from 80% or when the pace runs
+    month's end at its current pace. `level` is `warning` from 90% or when the pace runs
     over, and `over` once it's spent."""
     return budget_status(db, user, year, month, date.today())
 

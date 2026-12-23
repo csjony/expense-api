@@ -7,10 +7,10 @@ generated, not stored, so it always ends today.
 
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_CEILING, Decimal
 from random import Random
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -32,13 +32,13 @@ PARTNER_EMAIL = "sam@spendwise.example"
 DEMO_EMAILS = (DEMO_EMAIL, PARTNER_EMAIL)
 
 CATEGORIES = [
-    ("Groceries", "expense", "#16a34a", 450),
+    ("Groceries", "expense", "#16a34a", 520),
     ("Housing", "expense", "#2563eb", None),
-    ("Transport", "expense", "#0891b2", 90),
-    ("Eating out", "expense", "#ea580c", 180),
-    ("Subscriptions", "expense", "#7c3aed", 60),
-    ("Health", "expense", "#db2777", 80),
-    ("Shopping", "expense", "#ca8a04", 220),
+    ("Transport", "expense", "#0891b2", 110),
+    ("Eating out", "expense", "#ea580c", 200),
+    ("Subscriptions", "expense", "#7c3aed", 65),
+    ("Health", "expense", "#db2777", 90),
+    ("Shopping", "expense", "#ca8a04", 250),
     ("Travel", "expense", "#0d9488", 300),
     ("Salary", "income", "#059669", None),
     ("Side income", "income", "#65a30d", None),
@@ -57,6 +57,7 @@ EVERYDAY = [
     ("Homeware Store", "Shopping", "card", 15, 85, 1),
     ("Page Turner Books", "Shopping", "card", 12, 30, 0.5),
     ("Farmers market", "Groceries", "cash", 8, 22, 2),
+    ("Street food stall", "Eating out", "cash", 5, 12, 1),
 ]
 
 # merchant, category, account, amount, cadence, day of month, kind
@@ -126,7 +127,7 @@ def seed(db: Session, today: date | None = None) -> User:
             household_id=home.id,
             name="Everyday checking",
             kind="checking",
-            opening_balance=Decimal("2380.00"),
+            opening_balance=Decimal("1840.00"),
         ),
         "savings": Account(
             household_id=home.id,
@@ -222,7 +223,6 @@ def seed(db: Session, today: date | None = None) -> User:
         def day_in_month() -> date:
             return month + timedelta(days=rng.randrange(span))  # noqa: B023
 
-        card_total = Decimal("0")
         for merchant, category, account, low, high, times in EVERYDAY:
             count = int(times) + (1 if rng.random() < times % 1 else 0)
             # Busier eating out and shopping in December; a little less in January.
@@ -232,23 +232,10 @@ def seed(db: Session, today: date | None = None) -> User:
                 amount = Decimal(rng.randrange(low * 100, high * 100 + 1)) / 100
                 who = sam if rng.random() < 0.35 else maya
                 add(account, category, "expense", amount, day_in_month(), merchant, who)
-                if account == "card":
-                    card_total += amount
-        # Topping up the wallet from checking, twice a month.
-        for _ in range(2):
-            transfer("checking", "cash", Decimal(rng.choice([60, 80, 100])), day_in_month(), "ATM")
-        # Savings and paying off last month's card.
+        # Saving what's left over, on the 26th.
         if back > 0 or today.day >= 26:
             transfer(
-                "checking", "savings", Decimal("500.00"), month.replace(day=26), "Monthly saving"
-            )
-        if back < 11:
-            transfer(
-                "checking",
-                "card",
-                Decimal("640.00") if back == 0 else Decimal(rng.randrange(52000, 71000)) / 100,
-                month.replace(day=5) if today >= month.replace(day=5) else today,
-                "Card repayment",
+                "checking", "savings", Decimal("800.00"), month.replace(day=26), "Monthly saving"
             )
         if back in (2, 7):  # some freelance work
             add(
@@ -292,6 +279,33 @@ def seed(db: Session, today: date | None = None) -> User:
     ):
         day = max(first_of_month(today), today - timedelta(days=i + 1))
         add("card", "Eating out", "expense", Decimal(amount), day, merchant, sam, tags=["friends"])
+
+    # The card is paid off in full on the 5th, and the wallet topped up with what was spent
+    # from it, so the balances behave like a real household's.
+    db.flush()
+    for back in range(10, -1, -1):
+        month_start = first_of_month(today, back)
+        prev = first_of_month(today, back + 1)
+        pay_day = min(month_start.replace(day=5), today)
+        for account, merchant_note, step in (("card", "Card repayment", 1), ("cash", "ATM", 10)):
+            spent = db.scalar(
+                select(func.coalesce(func.sum(Transaction.amount), 0)).where(
+                    Transaction.account_id == accounts[account].id,
+                    Transaction.kind == "expense",
+                    Transaction.occurred_on >= prev,
+                    Transaction.occurred_on < month_start,
+                )
+            )
+            if spent:
+                amount = (spent / step).to_integral_value(ROUND_CEILING) * step
+                source, target = ("checking", account)
+                transfer(
+                    source,
+                    target,
+                    amount,
+                    pay_day if account == "card" else month_start.replace(day=2),
+                    merchant_note,
+                )
 
     # Last month's card statement came in by CSV import.
     prev = first_of_month(today, 1)
