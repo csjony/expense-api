@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendwise: household money, on a FastAPI backend</title>
+<meta name="description" content="Shared household budgeting: accounts, budgets with pace alerts, recurring payments, bank CSV import and insights. FastAPI, PostgreSQL and a plain JavaScript web app.">
+<link rel="stylesheet" href="demo.css">
+<style>
+  .points { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 26px 0 6px; padding: 0; list-style: none; }
+  .points li { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #475569; }
+  .points b { display: block; color: #0f172a; margin-bottom: 3px; }
+  .shots img { border-radius: 10px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./">Spendwise <small>expense-api</small></a>
+  <nav><a href="https://github.com/csjony/expense-api">Source on GitHub</a></nav>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Household money, sorted.</h1>
+    <p>Spendwise brings a household's accounts into one place, books bills on their day, imports bank statements, and warns while a budget can still be saved. A FastAPI and PostgreSQL API with roles and an audit log, and a web app on top of the same endpoints.</p>
+    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live app</button></a>
+      <span class="muted" style="font-size:13px;margin-left:8px">One click signs you in to Maya and Sam's made-up household with a year of data. The free server sleeps when idle, so the first visit can take about a minute.</span></p>
+    <div class="chips"><span class="chip">Python 3.12</span><span class="chip">FastAPI</span><span class="chip">SQLAlchemy 2.0</span><span class="chip">Alembic</span><span class="chip">PostgreSQL</span><span class="chip">JWT, Argon2id</span><span class="chip">pytest</span><span class="chip">Docker</span><span class="chip">Playwright</span></div>
+    <ul class="points">
+      <li><b>Shared, with roles</b>Owner, member or read-only viewer, checked on the server. Every change is in an activity log.</li>
+      <li><b>Budgets that warn early</b>Day-to-day spending is projected to the month end; bills still due are added as known amounts.</li>
+      <li><b>Bills that book once</b>Recurring payments book themselves under a row lock, so two people can't book a bill twice.</li>
+      <li><b>Bank CSV import</b>Detects the format, previews, suggests categories and skips rows it already has.</li>
+    </ul>
+  </section>
+  <section>
+    <div class="shots">
+      <figure><img src="shots/overview.png" alt="Overview with net worth, alerts, cash flow, upcoming bills, recent transactions and accounts"><figcaption>The overview: net worth, budget alerts, a year of cash flow and the next 30 days of bills</figcaption></figure>
+      <figure><img src="shots/budgets.png" alt="Budgets with progress bars, pace markers and projected month end"><figcaption>Budgets: what's left, where the month is heading, and a marker for an even pace today</figcaption></figure>
+      <figure><img src="shots/insights.png" alt="Insights: running total against last month, categories, merchants and changes"><figcaption>Insights: spending through the month against last month, where it went and what changed</figcaption></figure>
+      <figure><img src="shots/import.png" alt="A bank statement import preview with new rows, suggested categories and an unreadable row"><figcaption>Importing a German-format bank statement: preview, suggested categories, a bad row caught</figcaption></figure>
+      <figure><img src="shots/transactions.png" alt="Transactions with filters, badges and totals"><figcaption>Transactions across four accounts, with search, filters, totals and CSV export</figcaption></figure>
+      <figure><img src="shots/add-transaction.png" alt="Adding a transaction"><figcaption>Adding a transaction with a category and tags</figcaption></figure>
+      <figure><img src="shots/recurring.png" alt="Recurring payments and what they commit each month"><figcaption>Recurring payments and income, and what's left after bills</figcaption></figure>
+      <figure><img src="shots/accounts.png" alt="Accounts with balances and month-end history"><figcaption>Accounts with balances and six months of month-end history</figcaption></figure>
+      <figure><img src="shots/activity.png" alt="The activity log"><figcaption>The activity log: who changed what, and when</figcaption></figure>
+      <figure><img src="shots/household.png" alt="Household members, roles and invitations"><figcaption>Members, roles and invitations</figcaption></figure>
+      <figure><img src="shots/landing.png" alt="The landing page"><figcaption>The landing page with the one-click demo</figcaption></figure>
+    </div>
+  </section>
+</main>
+<footer class="wrap">Spendwise (expense-api) is a portfolio project by Md. Jamshedul Hoque, built with AI-assisted engineering.</footer>
+<script>
+  // Set by the Demo site workflow once the app is hosted.
+  fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
+    if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
+  }).catch(() => {});
+</script>
+</body>
+</html>
