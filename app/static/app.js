@@ -151,6 +151,25 @@ function sparkline(values) {
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="area" d="M0,${H} L${pts} L${W},${H} Z"/><path d="M${pts}"/></svg>`;
 }
 
+function lineChart(values, labels) {
+  const W = 760, H = 220, L = 64, T = 12, B = 26;
+  const nums = values.map(Number);
+  const lo = Math.min(...nums), hi = Math.max(...nums);
+  const span = niceMax(hi - lo || hi || 1);
+  const base = Math.max(0, Math.floor((lo - span * 0.25) / (span / 4)) * (span / 4));
+  const top = base + niceMax(hi - base);
+  const x = (i) => L + ((W - L - 16) * i) / Math.max(1, nums.length - 1);
+  const y = (v) => H - B - ((H - B - T) * (v - base)) / (top - base);
+  let grid = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = base + ((top - base) / 4) * i;
+    grid += `<line class="grid-line" x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`;
+  }
+  const pts = nums.map((v, i) => `${x(i)},${y(v)}`).join(' ');
+  const dots = nums.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#0f766e"><title>${labels[i]}: ${money(v)}</title></circle><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${labels[i]}</text>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth over time">${grid}<polygon points="${x(0)},${H - B} ${pts} ${x(nums.length - 1)},${H - B}" fill="#ccfbf1" opacity=".6"/><polyline points="${pts}" fill="none" stroke="#0f766e" stroke-width="3"/>${dots}</svg>`;
+}
+
 function hbars(rows) {
   const max = Math.max(1, ...rows.map((r) => Number(r.value)));
   return rows.map((r) => `<div class="hbar"><span title="${esc(r.label)}">${esc(r.label)}</span><span class="track"><i style="width:${(Number(r.value) / max) * 100}%"></i></span><span class="num">${money(r.value)}</span></div>`).join('');
@@ -178,7 +197,7 @@ function txRow(t, { actions = true } = {}) {
   const badges = [t.kind === 'transfer' ? '<span class="badge tr">transfer</span>' : '', t.recurring ? '<span class="badge rec">recurring</span>' : '', t.imported ? '<span class="badge imp">imported</span>' : '', ...t.tags.map((g) => `<span class="badge">#${esc(g)}</span>`)].join(' ');
   const cat = t.category ? `<span class="chip"><i class="dot" style="background:${esc(t.category_color)}"></i>${esc(t.category)}</span>` : t.kind === 'transfer' ? '' : '<span class="chip">Uncategorised</span>';
   const buttons = actions && S.canWrite ? `<td class="row-actions">${t.kind === 'transfer' ? '' : `<button class="btn sm ghost" data-edit="${t.id}" type="button">Edit</button>`}<button class="btn sm ghost danger" data-del="${t.id}" type="button" aria-label="Delete ${esc(t.merchant)}">Delete</button></td>` : actions ? '<td></td>' : '';
-  return `<tr><td class="muted">${dayLabel(t.occurred_on)}</td><td class="tx-merchant"><b>${esc(t.merchant || '(no merchant)')}</b><span>${esc(t.description)} ${badges}</span></td><td>${cat}</td><td class="muted">${esc(t.account)}</td><td class="num">${signed(t)}</td>${buttons}</tr>`;
+  return `<tr><td class="muted nowrap">${dayLabel(t.occurred_on)}</td><td class="tx-merchant"><b>${esc(t.merchant || '(no merchant)')}</b><span>${esc(t.description)} ${badges}</span></td><td>${cat}</td><td class="muted">${esc(t.account)}</td><td class="num">${signed(t)}</td>${buttons}</tr>`;
 }
 
 views.overview = async (el) => {
@@ -255,7 +274,7 @@ async function loadTx() {
   box.className = '';
   const end = Math.min(page.total, page.offset + page.items.length);
   box.innerHTML = `
-    <div class="totals"><span><b>${page.total}</b> transactions</span><span>Money in <b class="pos">${money(page.sum_in)}</b></span><span>Money out <b>${money(page.sum_out)}</b></span></div>
+    <div class="totals"><span><b>${page.total}</b> transactions</span><span>Income <b class="pos">${money(page.sum_in)}</b></span><span>Spending <b>${money(page.sum_out)}</b></span><span class="muted">transfers not counted</span></div>
     <table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="num">Amount</th><th></th></tr></thead>
     <tbody>${page.items.map((t) => txRow(t)).join('') || '<tr><td colspan="6" class="empty">Nothing matches these filters.</td></tr>'}</tbody></table>
     <div class="pager"><span>${page.total ? `${page.offset + 1}–${end} of ${page.total}` : ''}</span><span><button class="btn sm" id="pg-prev" type="button" ${page.offset ? '' : 'disabled'}>Previous</button> <button class="btn sm" id="pg-next" type="button" ${end < page.total ? '' : 'disabled'}>Next</button></span></div>`;
@@ -325,7 +344,11 @@ views.accounts = async (el, actions) => {
     <span class="muted small">${a.transactions} transactions · balance at each month end</span>
     <div class="actions"><a class="btn sm" href="#/transactions" data-acc="${a.id}">Transactions</a>${S.canWrite ? `<button class="btn sm ghost" data-edit-acc="${a.id}" type="button">Edit</button>` : ''}</div></div>`;
   const total = live.reduce((s, a) => s + Number(a.balance), 0);
-  el.innerHTML = `<div class="card kpi" style="margin-bottom:18px"><span>Net worth</span><b>${money(total)}</b><em>assets minus what's owed on cards</em></div>
+  const months = live[0]?.history.length ?? 0;
+  const worth = Array.from({ length: months }, (_, i) => live.reduce((s, a) => s + Number(a.history[i]), 0));
+  const labels = Array.from({ length: months }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (months - 1 - i)); return d.toLocaleDateString('en-GB', { month: 'short' }); });
+  el.innerHTML = `<div class="grid g3" style="margin-bottom:18px"><div class="card"><h2>Net worth <small>at each month end, this month so far</small></h2>${lineChart(worth, labels)}</div>
+    <div class="card kpi"><span>Net worth today</span><b>${money(total)}</b><em>assets minus what's owed on cards</em><div class="list" style="margin-top:12px">${Object.entries(kindName).map(([k, n]) => { const sum = live.filter((a) => a.kind === k).reduce((s, a) => s + Number(a.balance), 0); return live.some((a) => a.kind === k) ? `<div class="list-item"><span>${n}</span><span class="num">${money(sum)}</span></div>` : ''; }).join('')}</div></div></div>
     <div class="accounts">${live.map(card).join('')}</div>${archived.length ? `<h2 style="margin:24px 0 12px">Archived</h2><div class="accounts">${archived.map(card).join('')}</div>` : ''}`;
   el.querySelectorAll('[data-acc]').forEach((a) => { a.onclick = () => { Object.assign(txState, { account_id: a.dataset.acc, offset: 0 }); }; });
   el.querySelectorAll('[data-edit-acc]').forEach((b) => { b.onclick = () => editAccount(S.accounts.find((a) => a.id === Number(b.dataset.editAcc))); });
@@ -412,7 +435,7 @@ views.recurring = async (el, actions) => {
       <div class="card kpi"><span>Left after bills</span><b>${money(inc - out)}</b><em>for everything else</em></div>
       <div class="card kpi"><span>Active rules</span><b>${rules.filter((r) => r.active).length}</b><em>${rules.filter((r) => !r.active).length} paused</em></div></div>
     <div class="card"><p class="muted small" style="margin-top:0">Due payments book themselves when someone opens Spendwise, each one exactly once.</p><table><thead><tr><th>Payment</th><th>Category</th><th>Account</th><th>Repeats</th><th>Next</th><th class="num">Amount</th><th class="num">Per month</th><th></th></tr></thead><tbody>
-    ${rules.map((r) => `<tr style="${r.active ? '' : 'opacity:.55'}"><td><b>${esc(r.merchant)}</b>${r.active ? '' : ' <span class="badge">paused</span>'}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="muted">${esc(r.account)}</td><td>${r.cadence}</td><td>${dayLabel(r.next_date)}</td>
+    ${rules.map((r) => `<tr style="${r.active ? '' : 'opacity:.55'}"><td><b>${esc(r.merchant)}</b>${r.active ? '' : ' <span class="badge">paused</span>'}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="muted">${esc(r.account)}</td><td>${r.cadence}</td><td class="nowrap">${dayLabel(r.next_date)}</td>
       <td class="num ${r.kind === 'income' ? 'pos' : ''}">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</td><td class="num muted">${money(r.monthly)}</td>
       <td class="row-actions">${S.canWrite ? `<button class="btn sm ghost" data-toggle="${r.id}" type="button">${r.active ? 'Pause' : 'Resume'}</button><button class="btn sm ghost" data-edit-rule="${r.id}" type="button">Edit</button><button class="btn sm ghost danger" data-del-rule="${r.id}" type="button">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No recurring payments yet.</td></tr>'}
     </tbody></table></div>`;
@@ -458,7 +481,7 @@ views.insights = async (el, actions) => {
       <div class="card kpi"><span>Spent</span><b>${money(rep.total_spent)}</b><em>income ${money(rep.total_income)}</em></div>
       <div class="card kpi"><span>Savings rate</span><b>${ins.savings_rate == null ? '–' : `${Number(ins.savings_rate).toFixed(0)}%`}</b><em>income not spent</em></div>
       <div class="card kpi"><span>Average day</span><b>${money(ins.average_daily_spend)}</b><em>spent per day so far</em></div>
-      <div class="card kpi"><span>Subscriptions</span><b>${money(ins.subscriptions_monthly)}</b><em>per month, from recurring</em></div></div>
+      <div class="card kpi"><span>Recurring bills</span><b>${money(ins.recurring_monthly)}</b><em>committed per month</em></div></div>
     <div class="card" style="margin-top:18px"><h2>Spending through the month <small>running total against ${prevName}</small></h2>${cumulativeChart(ins.daily)}</div>
     <div class="grid g2" style="margin-top:18px">
       <div class="card"><h2>Where it went</h2>${cats.length ? `<div class="donut-wrap">${donut(cats.map((c) => ({ label: c.category, value: c.spent, color: c.color })))}<div>${cats.map((c) => `<div class="list-item"><span><i class="dot" style="background:${esc(c.color)}"></i> ${esc(c.category)}</span><span class="num">${money(c.spent)} <span class="muted small">${Math.round((Number(c.spent) / Number(rep.total_spent)) * 100)}%</span></span></div>`).join('')}</div></div>` : '<p class="empty">No spending this month.</p>'}</div>
@@ -466,7 +489,7 @@ views.insights = async (el, actions) => {
     </div>
     <div class="grid g2" style="margin-top:18px">
       <div class="card"><h2>Biggest changes <small>against ${prevName}</small></h2><div class="list">${ins.category_changes.map((c) => `<div class="list-item"><span><i class="dot" style="background:${esc(c.color)}"></i> ${esc(c.category)}</span><span class="num"><b class="${Number(c.change) > 0 ? '' : 'pos'}">${Number(c.change) > 0 ? '+' : '−'}${money(Math.abs(Number(c.change)))}</b> <span class="muted small">${money(c.last_month)} → ${money(c.this_month)}</span></span></div>`).join('') || '<p class="empty">No change.</p>'}</div></div>
-      <div class="card"><h2>Largest payments</h2><table><tbody>${ins.largest.map((t) => txRow(t, { actions: false })).join('') || '<tr><td class="empty">None.</td></tr>'}</tbody></table></div>
+      <div class="card"><h2>Largest payments</h2><div class="list">${ins.largest.map((t) => `<div class="list-item"><div><b>${esc(t.merchant)}</b><div class="muted">${dayLabel(t.occurred_on)} · ${esc(t.category ?? 'Uncategorised')} · ${esc(t.account)}</div></div><span class="num">${signed(t)}</span></div>`).join('') || '<p class="empty">None.</p>'}</div></div>
     </div>`;
 };
 
@@ -501,7 +524,7 @@ views.import = async (el) => {
       box.innerHTML = `<h2 style="margin-bottom:8px">2. Check the preview</h2><p class="small muted">${esc(file.name)}: ${esc(res.format)}</p>
         <div class="totals" style="margin-bottom:8px"><span><span class="badge new">${res.new} new</span></span><span><span class="badge duplicate">${res.duplicates} already there</span></span><span><span class="badge error">${res.errors} unreadable</span></span></div>
         <table><thead><tr><th>Line</th><th>Date</th><th>Merchant</th><th>Category</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
-        ${res.rows.map((r) => `<tr><td class="muted">${r.line}</td><td>${r.occurred_on ? dayLabel(r.occurred_on) : '–'}</td><td>${esc(r.merchant)}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="num ${r.kind === 'income' ? 'pos' : ''}">${r.amount == null ? '' : (r.kind === 'income' ? '+' : '−') + money(r.amount)}</td><td><span class="badge ${r.status}">${r.status}</span>${r.error ? ` <span class="small muted">${esc(r.error)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
+        ${res.rows.map((r) => `<tr><td class="muted">${r.line}</td><td class="nowrap">${r.occurred_on ? dayLabel(r.occurred_on) : '–'}</td><td>${esc(r.merchant)}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="num ${r.kind === 'income' ? 'pos' : ''}">${r.amount == null ? '' : (r.kind === 'income' ? '+' : '−') + money(r.amount)}</td><td><span class="badge ${r.status}">${r.status}</span>${r.error ? ` <span class="small muted">${esc(r.error)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
         ${S.canWrite && res.new ? `<p><button class="btn primary" id="imp-go" type="button">Import ${res.new} new rows</button></p>` : ''}`;
       const go = $('imp-go');
       if (go) go.onclick = async () => {
@@ -573,6 +596,7 @@ async function render() {
   if (!views[view]) { location.hash = '#/overview'; return; }
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
   $('view-title').textContent = titles[view];
+  $('toast').hidden = true;
   const actions = $('view-actions');
   actions.innerHTML = '';
   const el = $('view');

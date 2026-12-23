@@ -62,7 +62,7 @@ EVERYDAY = [
 
 # merchant, category, account, amount, cadence, day of month, kind
 RECURRING = [
-    ("Monthly salary · Northwind GmbH", "Salary", "checking", "3850.00", "monthly", 25, "income"),
+    ("Monthly salary · Northwind GmbH", "Salary", "checking", "3850.00", "monthly", 1, "income"),
     ("Rent · Lindenhof Apartments", "Housing", "checking", "1150.00", "monthly", 1, "expense"),
     ("City Metro monthly pass", "Transport", "checking", "49.00", "monthly", 1, "expense"),
     ("FitClub membership", "Health", "checking", "35.00", "monthly", 2, "expense"),
@@ -339,7 +339,7 @@ def seed(db: Session, today: date | None = None) -> User:
         (328, maya, "budget.set", "budget", "Set budgets for 8 categories"),
         (30, maya, "import.csv", "account", "Imported last month's statement into Credit card"),
         (6, maya, "invite.created", "invite", "Invited accountant@ledgerly.example as viewer"),
-        (2, sam, "transaction.created", "transaction", "Spent EUR 74.20 · Sushi Garden"),
+        (2, sam, "transaction.created", "transaction", "Spent €74.20 · Sushi Garden"),
         (1, maya, "recurring.run", "recurring", "Booked this month's recurring payments"),
     ]
     for days_ago, who, action, entity, summary in story:

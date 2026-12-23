@@ -174,7 +174,7 @@ def spending_trend(
     ]
 
 
-def subscriptions_monthly(db: Session, household_id: int) -> Decimal:
+def recurring_monthly(db: Session, household_id: int) -> Decimal:
     rules = db.scalars(
         select(RecurringRule).where(
             RecurringRule.household_id == household_id,
@@ -230,6 +230,7 @@ def insights(
                 change=now.get(c, ZERO) - before.get(c, ZERO),
             )
             for c in set(now) | set(before)
+            if now.get(c, ZERO) != before.get(c, ZERO)
         ),
         key=lambda x: -abs(x.change),
     )
@@ -279,7 +280,7 @@ def insights(
         average_daily_spend=(spent / current_day).quantize(Decimal("0.01"))
         if current_day
         else ZERO,
-        subscriptions_monthly=subscriptions_monthly(db, hid),
+        recurring_monthly=recurring_monthly(db, hid),
     )
 
 

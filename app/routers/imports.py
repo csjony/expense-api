@@ -120,7 +120,7 @@ def parse_csv(content: str) -> tuple[str, list[tuple[int, date | None, str, Deci
         )
     body = [r for r in reader[1:] if any(cell.strip() for cell in r)]
     fmt = pick_date_format([r[di] for r in body if len(r) > di])
-    layout = "signed amount" if ai is not None else "debit and credit"
+    layout = "one signed amount" if ai is not None else "debit and credit"
     out = []
     for n, row in enumerate(body, start=2):
         try:
@@ -139,7 +139,14 @@ def parse_csv(content: str) -> tuple[str, list[tuple[int, date | None, str, Deci
             out.append((n, when, merchant, None, "No amount"))
             continue
         out.append((n, when, merchant, amount, ""))
-    return f"{dialect_sep!r}-separated, {layout}, {fmt.rstrip('/')} dates", out
+    separator = "semicolon" if dialect_sep == ";" else "comma"
+    dates = {
+        "ymd": "year-month-day",
+        "dmy": "day.month.year",
+        "dmy/": "day/month/year",
+        "mdy/": "month/day/year",
+    }[fmt]
+    return f"{separator}-separated, {layout} columns, {dates} dates", out
 
 
 def suggest_category(

@@ -55,8 +55,15 @@ def audit(
     )
 
 
+SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "AUD": "A$", "CAD": "C$", "NZD": "NZ$"}
+
+
 def money(amount: Any, currency: str) -> str:
-    return f"{currency} {amount:,.2f}"
+    """For the activity log and alerts: €1,234.56, or the code for other currencies."""
+    sign = "-" if amount < 0 else ""
+    symbol = SYMBOLS.get(currency)
+    figure = f"{abs(amount):,.2f}"
+    return f"{sign}{symbol}{figure}" if symbol else f"{sign}{currency} {figure}"
 
 
 def transaction_out(t: Transaction) -> TransactionOut:

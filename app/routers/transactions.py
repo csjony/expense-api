@@ -117,8 +117,9 @@ def list_transactions(
     totals = db.execute(
         select(
             func.count(),
-            func.coalesce(func.sum(case((Transaction.direction == 1, Transaction.amount))), 0),
-            func.coalesce(func.sum(case((Transaction.direction == -1, Transaction.amount))), 0),
+            # Transfers move money between the household's own accounts, so they're left out.
+            func.coalesce(func.sum(case((Transaction.kind == "income", Transaction.amount))), 0),
+            func.coalesce(func.sum(case((Transaction.kind == "expense", Transaction.amount))), 0),
         ).where(*filters)
     ).one()
     stmt: Select = select(Transaction).where(*filters).order_by(*SORTS[sort])

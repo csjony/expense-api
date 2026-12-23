@@ -318,7 +318,7 @@ class Insights(BaseModel):
     largest: list[TransactionOut]
     savings_rate: Decimal | None
     average_daily_spend: Decimal
-    subscriptions_monthly: Decimal
+    recurring_monthly: Decimal
 
 
 class Alert(BaseModel):
