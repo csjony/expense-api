@@ -19,7 +19,7 @@
 
 </div>
 
-> Portfolio project, built with AI-assisted engineering. I designed it, reviewed every file and can walk through any part of it.
+> Portfolio project, built with AI-assisted engineering..
 
 ![Spendwise walkthrough: overview, transactions, budgets, CSV import, insights and household roles](docs/walkthrough.gif)
 
