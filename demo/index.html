@@ -11,6 +11,18 @@
   .points li { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; font-size: 14px; color: #475569; }
   .points b { display: block; color: #0f172a; margin-bottom: 3px; }
   .shots img { border-radius: 10px; }
+
+  /* gallery */
+  .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+  .shots figure { margin: 0; }
+  .shots img { width: 100%; display: block; border-radius: 10px; border: 1px solid #e5e7eb; aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
+  .shots figure.wide { grid-column: 1 / -1; }
+  .shots figure.wide img { aspect-ratio: auto; }
+  .shots a { display: block; }
+  .shots a:hover img { border-color: #2563eb; }
+  .shots .phones-head { grid-column: 1 / -1; margin: 10px 0 0; font-size: 15px; }
+  .shots .phones { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 240px)); gap: 16px; }
+  .shots .phones img { aspect-ratio: auto; }
 </style>
 </head>
 <body>
@@ -33,18 +45,19 @@
     </ul>
   </section>
   <section>
+    <p class="muted" style="margin:0 0 12px">Captured by CI on every push. Click any picture for full size.</p>
     <div class="shots">
-      <figure><img src="shots/overview.png" alt="Overview with net worth, alerts, cash flow, upcoming bills, recent transactions and accounts"><figcaption>The overview: net worth, budget alerts, a year of cash flow and the next 30 days of bills</figcaption></figure>
-      <figure><img src="shots/budgets.png" alt="Budgets with progress bars, pace markers and projected month end"><figcaption>Budgets: what's left, where the month is heading, and a marker for an even pace today</figcaption></figure>
-      <figure><img src="shots/insights.png" alt="Insights: running total against last month, categories, merchants and changes"><figcaption>Insights: spending through the month against last month, where it went and what changed</figcaption></figure>
-      <figure><img src="shots/import.png" alt="A bank statement import preview with new rows, suggested categories and an unreadable row"><figcaption>Importing a German-format bank statement: preview, suggested categories, a bad row caught</figcaption></figure>
-      <figure><img src="shots/transactions.png" alt="Transactions with filters, badges and totals"><figcaption>Transactions across four accounts, with search, filters, totals and CSV export</figcaption></figure>
-      <figure><img src="shots/add-transaction.png" alt="Adding a transaction"><figcaption>Adding a transaction with a category and tags</figcaption></figure>
-      <figure><img src="shots/recurring.png" alt="Recurring payments and what they commit each month"><figcaption>Recurring payments and income, and what's left after bills</figcaption></figure>
-      <figure><img src="shots/accounts.png" alt="Accounts with balances and month-end history"><figcaption>Accounts with balances and six months of month-end history</figcaption></figure>
-      <figure><img src="shots/activity.png" alt="The activity log"><figcaption>The activity log: who changed what, and when</figcaption></figure>
-      <figure><img src="shots/household.png" alt="Household members, roles and invitations"><figcaption>Members, roles and invitations</figcaption></figure>
-      <figure><img src="shots/landing.png" alt="The landing page"><figcaption>The landing page with the one-click demo</figcaption></figure>
+      <figure class="wide"><a href="shots/overview.png" title="Open full size"><img src="shots/overview.png" alt="Overview with net worth, alerts, cash flow, upcoming bills, recent transactions and accounts" loading="lazy"></a><figcaption>The overview: net worth, budget alerts, a year of cash flow and the next 30 days of bills</figcaption></figure>
+      <figure><a href="shots/budgets.png" title="Open full size"><img src="shots/budgets.png" alt="Budgets with progress bars, pace markers and projected month end" loading="lazy"></a><figcaption>Budgets: what's left, where the month is heading, and a marker for an even pace today</figcaption></figure>
+      <figure><a href="shots/insights.png" title="Open full size"><img src="shots/insights.png" alt="Insights: running total against last month, categories, merchants and changes" loading="lazy"></a><figcaption>Insights: spending through the month against last month, where it went and what changed</figcaption></figure>
+      <figure><a href="shots/import.png" title="Open full size"><img src="shots/import.png" alt="A bank statement import preview with new rows, suggested categories and an unreadable row" loading="lazy"></a><figcaption>Importing a German-format bank statement: preview, suggested categories, a bad row caught</figcaption></figure>
+      <figure><a href="shots/transactions.png" title="Open full size"><img src="shots/transactions.png" alt="Transactions with filters, badges and totals" loading="lazy"></a><figcaption>Transactions across four accounts, with search, filters, totals and CSV export</figcaption></figure>
+      <figure><a href="shots/add-transaction.png" title="Open full size"><img src="shots/add-transaction.png" alt="Adding a transaction" loading="lazy"></a><figcaption>Adding a transaction with a category and tags</figcaption></figure>
+      <figure><a href="shots/recurring.png" title="Open full size"><img src="shots/recurring.png" alt="Recurring payments and what they commit each month" loading="lazy"></a><figcaption>Recurring payments and income, and what's left after bills</figcaption></figure>
+      <figure><a href="shots/accounts.png" title="Open full size"><img src="shots/accounts.png" alt="Accounts with balances and month-end history" loading="lazy"></a><figcaption>Accounts with balances and six months of month-end history</figcaption></figure>
+      <figure><a href="shots/activity.png" title="Open full size"><img src="shots/activity.png" alt="The activity log" loading="lazy"></a><figcaption>The activity log: who changed what, and when</figcaption></figure>
+      <figure><a href="shots/household.png" title="Open full size"><img src="shots/household.png" alt="Household members, roles and invitations" loading="lazy"></a><figcaption>Members, roles and invitations</figcaption></figure>
+      <figure><a href="shots/landing.png" title="Open full size"><img src="shots/landing.png" alt="The landing page" loading="lazy"></a><figcaption>The landing page with the one-click demo</figcaption></figure>
     </div>
   </section>
 </main>
