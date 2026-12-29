@@ -54,7 +54,7 @@ jobs:
           # The app itself, playing back the recording: opens at once, without waking the server.
           cp -r app/static/* demo/recorded.js site/app/
           python3 .github/scripts/inject.py site/app/index.html "$LIVE_URL" "the live app" \
-            --banner "#demo-banner" "Recorded copy of the live app, with a made-up household. Browse freely; changes need the live server." \
+            --banner "#demo-banner" "Spendwise tracks a household’s accounts, budgets and bills. This recorded copy uses a made-up household; changes need the live server." \
             --strip /static/
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
           cd site
