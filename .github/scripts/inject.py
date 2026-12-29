@@ -37,7 +37,9 @@ shim = index.parent / "recorded.js"
 ver = str(int(time.time()))
 if shim.exists():
     ver = hashlib.sha256(shim.read_bytes()).hexdigest()[:8]
-attrs = f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" data-label="{html.escape(label)}"'
+attrs = (
+    f'src="recorded.js?v={ver}" data-live="{html.escape(live)}" data-label="{html.escape(label)}"'
+)
 # When the recording was made, so the copy's clock can stand at that moment: the answers were true
 # then, and a page that compares them with the visitor's clock would show meetings never checked in.
 rec = index.parent / "recorded.json"
