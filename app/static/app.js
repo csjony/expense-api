@@ -100,13 +100,47 @@ function cashflowChart(rows) {
     const x = L + slot * i + slot / 2;
     const [yy, mm] = r.month.split('-').map(Number);
     const label = monthLabel(yy, mm, 'long');
-    bars += `<rect x="${x - bw - 1}" y="${y(r.income)}" width="${bw}" height="${H - B - y(r.income)}" rx="3" fill="#14b8a6"><title>${label} income ${money(r.income)}</title></rect>`;
-    bars += `<rect x="${x + 1}" y="${y(r.spent)}" width="${bw}" height="${H - B - y(r.spent)}" rx="3" fill="#334155"><title>${label} spending ${money(r.spent)}</title></rect>`;
+    bars += `<rect x="${x - bw - 1}" y="${y(r.income)}" width="${bw}" height="${H - B - y(r.income)}" rx="3" fill="#22a06b"><title>${label} income ${money(r.income)}</title></rect>`;
+    bars += `<rect x="${x + 1}" y="${y(r.spent)}" width="${bw}" height="${H - B - y(r.spent)}" rx="3" fill="#3d2b56"><title>${label} spending ${money(r.spent)}</title></rect>`;
     bars += `<text x="${x}" y="${H - 8}" text-anchor="middle">${monthLabel(yy, mm, 'short')}</text>`;
   });
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Income and spending per month">${axis(max, W, H, L, T, B)}${bars}</svg>
-    <div class="legend"><span><i class="dot" style="background:#14b8a6"></i>Income</span><span><i class="dot" style="background:#334155"></i>Spending</span></div>`;
+    <div class="legend"><span><i class="dot" style="background:#22a06b"></i>Income</span><span><i class="dot" style="background:#3d2b56"></i>Spending</span></div>
+    ${flowTotals(rows)}`;
 }
+
+// The year in three numbers under the chart: what came in, what went out and the share kept.
+function flowTotals(rows) {
+  const inc = rows.reduce((a, r) => a + Number(r.income), 0), out = rows.reduce((a, r) => a + Number(r.spent), 0);
+  const kept = inc > 0 ? Math.round(((inc - out) / inc) * 100) : 0;
+  const best = rows.reduce((b, r) => (Number(r.income) - Number(r.spent) > Number(b.income) - Number(b.spent) ? r : b), rows[0]);
+  const [by, bm] = best.month.split('-').map(Number);
+  return `<dl class="flow-sum">
+    <div><dt>Money in</dt><dd class="pos">${money(inc)}</dd></div>
+    <div><dt>Money out</dt><dd>${money(out)}</dd></div>
+    <div><dt>Kept</dt><dd>${kept}%</dd></div>
+    <div><dt>Best month</dt><dd>${monthLabel(by, bm, 'long')}</dd></div></dl>`;
+}
+
+// A month calendar shaded by what was spent each day, Monday first, with the day's total on hover and focus.
+function spendCalendar(daily, mo) {
+  const spent = daily.map((d, i) => (d.this_month == null ? null : Number(d.this_month) - (i ? Number(daily[i - 1].this_month ?? 0) : 0)));
+  const max = Math.max(1, ...spent.filter((v) => v != null));
+  const lead = (new Date(mo.y, mo.m - 1, 1).getDay() + 6) % 7;
+  const level = (v) => (v == null ? 'f' : v <= 0 ? 0 : Math.min(4, Math.ceil((v / max) * 4)));
+  const cells = Array.from({ length: lead }, () => '<span class="cal-pad"></span>').concat(daily.map((d, i) => {
+    const v = spent[i];
+    const date = new Date(mo.y, mo.m - 1, d.day).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+    const label = v == null ? `${date}: still to come` : `${date}: ${money(Math.max(0, v))} spent`;
+    return `<span class="cal-day l${level(v)}" tabindex="0" title="${esc(label)}" aria-label="${esc(label)}">${d.day}</span>`;
+  }));
+  const top = spent.map((v, i) => [v ?? 0, daily[i].day]).sort((a, b) => b[0] - a[0])[0];
+  const quiet = spent.filter((v) => v != null && v <= 0).length;
+  return `<div class="cal" role="group" aria-label="Spending per day">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((w) => `<span class="cal-head" aria-hidden="true">${w}</span>`).join('')}${cells.join('')}</div>
+    <div class="cal-key" aria-hidden="true"><span>less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>more</span></div>
+    <p class="muted small cal-note">${top && top[0] > 0 ? `Biggest day: the ${top[1]}${ordinal(top[1])}, ${money(top[0])}. ` : ''}${quiet} ${quiet === 1 ? 'day' : 'days'} with no spending.</p>`;
+}
+const ordinal = (n) => (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 
 function cumulativeChart(daily) {
   const W = 760, H = 240, L = 56, T = 10, B = 26;
@@ -117,14 +151,14 @@ function cumulativeChart(daily) {
   const last = daily.map((d) => `${x(d.day)},${y(d.last_month)}`).join(' ');
   const now = daily.filter((d) => d.this_month != null);
   const nowPts = now.map((d) => `${x(d.day)},${y(d.this_month)}`).join(' ');
-  const area = now.length ? `<polygon points="${x(now[0].day)},${H - B} ${nowPts} ${x(now.at(-1).day)},${H - B}" fill="#ccfbf1" opacity=".7"/>` : '';
+  const area = now.length ? `<polygon points="${x(now[0].day)},${H - B} ${nowPts} ${x(now.at(-1).day)},${H - B}" fill="#fde8f0" opacity=".7"/>` : '';
   const ticks = daily.filter((d) => d.day === 1 || d.day % 5 === 0).map((d) => `<text x="${x(d.day)}" y="${H - 8}" text-anchor="middle">${d.day}</text>`).join('');
   const end = now.at(-1);
-  const marker = end ? `<circle cx="${x(end.day)}" cy="${y(end.this_month)}" r="4.5" fill="#0f766e"><title>Day ${end.day}: ${money(end.this_month)}</title></circle>` : '';
+  const marker = end ? `<circle cx="${x(end.day)}" cy="${y(end.this_month)}" r="4.5" fill="#b0245a"><title>Day ${end.day}: ${money(end.this_month)}</title></circle>` : '';
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Spending so far this month against last month">${axis(max, W, H, L, T, B)}${area}
     <polyline points="${last}" fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="5 4"/>
-    <polyline points="${nowPts}" fill="none" stroke="#0f766e" stroke-width="3" stroke-linejoin="round"/>${marker}${ticks}</svg>
-    <div class="legend"><span><i class="dot" style="background:#0f766e"></i>This month</span><span><i class="dot" style="background:#94a3b8"></i>Last month</span></div>`;
+    <polyline points="${nowPts}" fill="none" stroke="#b0245a" stroke-width="3" stroke-linejoin="round"/>${marker}${ticks}</svg>
+    <div class="legend"><span><i class="dot" style="background:#b0245a"></i>This month</span><span><i class="dot" style="background:#94a3b8"></i>Last month</span></div>`;
 }
 
 function donut(parts) {
@@ -166,8 +200,8 @@ function lineChart(values, labels) {
     grid += `<line class="grid-line" x1="${L}" x2="${W - 8}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${short(v)}</text>`;
   }
   const pts = nums.map((v, i) => `${x(i)},${y(v)}`).join(' ');
-  const dots = nums.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#0f766e"><title>${labels[i]}: ${money(v)}</title></circle><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${labels[i]}</text>`).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth over time">${grid}<polygon points="${x(0)},${H - B} ${pts} ${x(nums.length - 1)},${H - B}" fill="#ccfbf1" opacity=".6"/><polyline points="${pts}" fill="none" stroke="#0f766e" stroke-width="3"/>${dots}</svg>`;
+  const dots = nums.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#b0245a"><title>${labels[i]}: ${money(v)}</title></circle><text x="${x(i)}" y="${H - 8}" text-anchor="middle">${labels[i]}</text>`).join('');
+  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Net worth over time">${grid}<polygon points="${x(0)},${H - B} ${pts} ${x(nums.length - 1)},${H - B}" fill="#fde8f0" opacity=".6"/><polyline points="${pts}" fill="none" stroke="#b0245a" stroke-width="3"/>${dots}</svg>`;
 }
 
 function hbars(rows) {
@@ -197,7 +231,7 @@ function txRow(t, { actions = true } = {}) {
   const badges = [t.kind === 'transfer' ? '<span class="badge tr">transfer</span>' : '', t.recurring ? '<span class="badge rec">recurring</span>' : '', t.imported ? '<span class="badge imp">imported</span>' : '', ...t.tags.map((g) => `<span class="badge">#${esc(g)}</span>`)].join(' ');
   const cat = t.category ? `<span class="chip"><i class="dot" style="background:${esc(t.category_color)}"></i>${esc(t.category)}</span>` : t.kind === 'transfer' ? '' : '<span class="chip">Uncategorised</span>';
   const buttons = actions && S.canWrite ? `<td class="row-actions">${t.kind === 'transfer' ? '' : `<button class="btn sm ghost" data-edit="${t.id}" type="button">Edit</button>`}<button class="btn sm ghost danger" data-del="${t.id}" type="button" aria-label="Delete ${esc(t.merchant)}">Delete</button></td>` : actions ? '<td></td>' : '';
-  return `<tr><td class="muted nowrap">${dayLabel(t.occurred_on)}</td><td class="tx-merchant"><b>${esc(t.merchant || '(no merchant)')}</b><span>${esc(t.description)} ${badges}</span></td><td>${cat}</td><td class="muted">${esc(t.account)}</td><td class="num">${signed(t)}</td>${buttons}</tr>`;
+  return `<tr class="tx"><td class="muted nowrap tx-date">${dayLabel(t.occurred_on)}</td><td class="tx-merchant"><b>${esc(t.merchant || '(no merchant)')}</b><span>${esc(t.description)} ${badges}</span></td><td class="tx-cat">${cat}</td><td class="muted tx-acc">${esc(t.account)}</td><td class="num tx-amt">${signed(t)}</td>${buttons}</tr>`;
 }
 
 views.overview = async (el) => {
@@ -434,9 +468,9 @@ views.recurring = async (el, actions) => {
       <div class="card kpi"><span>Regular income</span><b>${money(inc)}</b><em>per month</em></div>
       <div class="card kpi"><span>Left after bills</span><b>${money(inc - out)}</b><em>for everything else</em></div>
       <div class="card kpi"><span>Active rules</span><b>${rules.filter((r) => r.active).length}</b><em>${rules.filter((r) => !r.active).length} paused</em></div></div>
-    <div class="card"><p class="muted small" style="margin-top:0">Due payments book themselves when someone opens Spendwise, each one exactly once.</p><table><thead><tr><th>Payment</th><th>Category</th><th>Account</th><th>Repeats</th><th>Next</th><th class="num">Amount</th><th class="num">Per month</th><th></th></tr></thead><tbody>
-    ${rules.map((r) => `<tr style="${r.active ? '' : 'opacity:.55'}"><td><b>${esc(r.merchant)}</b>${r.active ? '' : ' <span class="badge">paused</span>'}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="muted">${esc(r.account)}</td><td>${r.cadence}</td><td class="nowrap">${dayLabel(r.next_date)}</td>
-      <td class="num ${r.kind === 'income' ? 'pos' : ''}">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</td><td class="num muted">${money(r.monthly)}</td>
+    <div class="card"><p class="muted small" style="margin-top:0">Due payments book themselves when someone opens Spendwise, each one exactly once.</p><table class="stack"><thead><tr><th>Payment</th><th>Category</th><th>Account</th><th>Repeats</th><th>Next</th><th class="num">Amount</th><th class="num">Per month</th><th></th></tr></thead><tbody>
+    ${rules.map((r) => `<tr style="${r.active ? '' : 'opacity:.55'}"><td><b>${esc(r.merchant)}</b>${r.active ? '' : ' <span class="badge">paused</span>'}</td><td data-l="Category">${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="muted" data-l="Account">${esc(r.account)}</td><td data-l="Repeats">${r.cadence}</td><td class="nowrap" data-l="Next">${dayLabel(r.next_date)}</td>
+      <td class="num ${r.kind === 'income' ? 'pos' : ''}" data-l="Amount">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</td><td class="num muted" data-l="Per month">${money(r.monthly)}</td>
       <td class="row-actions">${S.canWrite ? `<button class="btn sm ghost" data-toggle="${r.id}" type="button">${r.active ? 'Pause' : 'Resume'}</button><button class="btn sm ghost" data-edit-rule="${r.id}" type="button">Edit</button><button class="btn sm ghost danger" data-del-rule="${r.id}" type="button">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No recurring payments yet.</td></tr>'}
     </tbody></table></div>`;
   const find = (id) => rules.find((r) => r.id === Number(id));
@@ -482,7 +516,9 @@ views.insights = async (el, actions) => {
       <div class="card kpi"><span>Savings rate</span><b>${ins.savings_rate == null ? '–' : `${Number(ins.savings_rate).toFixed(0)}%`}</b><em>income not spent</em></div>
       <div class="card kpi"><span>Average day</span><b>${money(ins.average_daily_spend)}</b><em>spent per day so far</em></div>
       <div class="card kpi"><span>Recurring bills</span><b>${money(ins.recurring_monthly)}</b><em>committed per month</em></div></div>
-    <div class="card" style="margin-top:18px"><h2>Spending through the month <small>running total against ${prevName}</small></h2>${cumulativeChart(ins.daily)}</div>
+    <div class="grid g3" style="margin-top:18px">
+      <div class="card"><h2>Spending through the month <small>running total against ${prevName}</small></h2>${cumulativeChart(ins.daily)}</div>
+      <div class="card"><h2>Day by day <small>darker is more spent</small></h2>${spendCalendar(ins.daily, month)}</div></div>
     <div class="grid g2" style="margin-top:18px">
       <div class="card"><h2>Where it went</h2>${cats.length ? `<div class="donut-wrap">${donut(cats.map((c) => ({ label: c.category, value: c.spent, color: c.color })))}<div>${cats.map((c) => `<div class="list-item"><span><i class="dot" style="background:${esc(c.color)}"></i> ${esc(c.category)}</span><span class="num">${money(c.spent)} <span class="muted small">${Math.round((Number(c.spent) / Number(rep.total_spent)) * 100)}%</span></span></div>`).join('')}</div></div>` : '<p class="empty">No spending this month.</p>'}</div>
       <div class="card"><h2>Top merchants</h2>${hbars(ins.top_merchants.map((m) => ({ label: `${m.merchant} (${m.count})`, value: m.total })))|| '<p class="empty">Nothing yet.</p>'}</div>
@@ -524,7 +560,7 @@ views.import = async (el) => {
       box.innerHTML = `<h2 style="margin-bottom:8px">2. Check the preview</h2><p class="small muted">${esc(file.name)}: ${esc(res.format)}</p>
         <div class="totals" style="margin-bottom:8px"><span><span class="badge new">${res.new} new</span></span><span><span class="badge duplicate">${res.duplicates} already there</span></span><span><span class="badge error">${res.errors} unreadable</span></span></div>
         <table><thead><tr><th>Line</th><th>Date</th><th>Merchant</th><th>Category</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody>
-        ${res.rows.map((r) => `<tr><td class="muted">${r.line}</td><td class="nowrap">${r.occurred_on ? dayLabel(r.occurred_on) : '–'}</td><td>${esc(r.merchant)}</td><td>${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="num ${r.kind === 'income' ? 'pos' : ''}">${r.amount == null ? '' : (r.kind === 'income' ? '+' : '−') + money(r.amount)}</td><td><span class="badge ${r.status}">${r.status}</span>${r.error ? ` <span class="small muted">${esc(r.error)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
+        ${res.rows.map((r) => `<tr><td class="muted">${r.line}</td><td class="nowrap">${r.occurred_on ? dayLabel(r.occurred_on) : '–'}</td><td>${esc(r.merchant)}</td><td data-l="Category">${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="num ${r.kind === 'income' ? 'pos' : ''}" data-l="Amount">${r.amount == null ? '' : (r.kind === 'income' ? '+' : '−') + money(r.amount)}</td><td><span class="badge ${r.status}">${r.status}</span>${r.error ? ` <span class="small muted">${esc(r.error)}</span>` : ''}</td></tr>`).join('')}</tbody></table>
         ${S.canWrite && res.new ? `<p><button class="btn primary" id="imp-go" type="button">Import ${res.new} new rows</button></p>` : ''}`;
       const go = $('imp-go');
       if (go) go.onclick = async () => {
@@ -561,7 +597,7 @@ views.activity = async (el) => {
     return new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   };
   el.innerHTML = `<div class="card"><p class="muted small" style="margin-top:0">Every change anyone in the household makes is recorded here, in the same database transaction as the change itself.</p><div class="list">
-    ${page.items.map((e) => `<div class="list-item"><div style="display:flex;gap:12px;align-items:center"><span class="avatar sm">${initials(e.actor)}</span><div><b>${esc(e.summary)}</b><div class="muted">${esc(e.actor ?? 'Spendwise')} · ${ago(e.at)}</div></div></div><span class="badge">${esc(e.action)}</span></div>`).join('') || '<p class="empty">Nothing yet.</p>'}</div>
+    ${page.items.map((e) => `<div class="list-item"><div style="display:flex;gap:12px;align-items:center"><span class="avatar sm">${initials(e.actor)}</span><div><b>${esc(e.summary)}</b><div class="muted">${esc(e.actor ?? 'Spendwise')} · ${ago(e.at)}</div></div></div><span class="badge act" title="${esc(e.action)}">${esc(e.action.split('.')[0])}</span></div>`).join('') || '<p class="empty">Nothing yet.</p>'}</div>
     <div class="pager"><span>${page.total} events</span><span><button class="btn sm" id="ap" type="button" ${actState.offset ? '' : 'disabled'}>Newer</button> <button class="btn sm" id="an" type="button" ${actState.offset + 30 < page.total ? '' : 'disabled'}>Older</button></span></div></div>`;
   $('ap').onclick = () => { actState.offset = Math.max(0, actState.offset - 30); render(); };
   $('an').onclick = () => { actState.offset += 30; render(); };
