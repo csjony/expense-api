@@ -20,10 +20,10 @@ const go = async (view, ready) => {
 };
 
 await page.goto(base);
-await page.getByRole('button', { name: 'Try the live demo' }).waitFor();
+await page.getByRole('button', { name: 'Try the demo' }).waitFor();
 await shot('landing');
 
-await page.getByRole('button', { name: 'Try the live demo' }).click();
+await page.getByRole('button', { name: 'Try the demo' }).click();
 await page.locator('.kpi b').first().waitFor();
 await page.locator('.chart rect').first().waitFor();
 await shot('overview', true);
