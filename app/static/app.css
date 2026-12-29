@@ -60,6 +60,7 @@ label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(-
 .mock-chart .bars rect { fill: var(--brand-soft); rx: 3; }
 .mock-chart .line { fill: none; stroke: var(--brand); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .mock-alert { margin-top: 12px; background: var(--amber-soft); color: #92400e; border-radius: 9px; padding: 9px 12px; font-size: 14px; font-weight: 600; }
+.mock-cap { margin: 8px 4px 0; font-size: 12.5px; color: var(--muted, #6b7280); text-align: right; }
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding-bottom: 56px; }
 .features article { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
 .features h3 { font-size: 16px; margin-bottom: 6px; }
