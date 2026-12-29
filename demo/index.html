@@ -34,8 +34,8 @@
   <section class="hero">
     <h1>Household money, sorted.</h1>
     <p>Spendwise brings a household's accounts into one place, books bills on their day, imports bank statements, and warns while a budget can still be saved. A FastAPI and PostgreSQL API with roles and an audit log, and a web app on top of the same endpoints.</p>
-    <p id="live" style="margin-top:18px" hidden><a id="live-link" href="#"><button class="primary" type="button">Open the live app</button></a>
-      <span class="muted" style="font-size:13px;margin-left:8px">One click signs you in to Maya and Sam's made-up household with a year of data. The free server sleeps when idle, so the first visit can take about a minute.</span></p>
+    <p class="open-app"><a class="app-btn" href="app/">Open the app</a> <a class="live-btn" id="live-link" href="#" hidden>Live server</a>
+      <span class="muted">The app opens at once with Maya and Sam's made-up household, recorded from the real server. Browse every page; to add or change things, use the live server, which can take about a minute to wake.</span></p>
     <div class="chips"><span class="chip">Python 3.12</span><span class="chip">FastAPI</span><span class="chip">SQLAlchemy 2.0</span><span class="chip">Alembic</span><span class="chip">PostgreSQL</span><span class="chip">JWT, Argon2id</span><span class="chip">pytest</span><span class="chip">Docker</span><span class="chip">Playwright</span></div>
     <ul class="points">
       <li><b>Shared, with roles</b>Owner, member or read-only viewer, checked on the server. Every change is in an activity log.</li>
@@ -65,7 +65,7 @@
 <script>
   // Set by the Demo site workflow once the app is hosted.
   fetch('live.json').then((r) => r.ok ? r.json() : null).then((c) => {
-    if (c && c.url) { document.getElementById('live-link').href = c.url; document.getElementById('live').hidden = false; }
+    if (c && c.url) { const a = document.getElementById('live-link'); a.href = c.url; a.hidden = false; }
   }).catch(() => {});
 </script>
 </body>
