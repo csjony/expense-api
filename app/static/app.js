@@ -630,21 +630,35 @@ async function enter() {
 }
 
 async function start() {
+  const wait = setTimeout(() => { $('demo-wait').textContent = 'Waking the demo server. The first visit after a quiet spell can take up to a minute.'; }, 2500);
+  const settled = () => { clearTimeout(wait); $('demo-wait').textContent = ''; };
   api('/config').then((c) => {
+    settled();
     if (!c.demo) return;
     $('demo-banner').hidden = false; $('demo-cta').hidden = false; $('demo-note').hidden = false;
-  }).catch(() => {});
+  }).catch(settled);
   if (!localStorage.getItem(TOKEN)) return showApp(false);
   try { await enter(); } catch { signOut(); }
 }
 
 document.querySelectorAll('[data-demo]').forEach((b) => {
   b.addEventListener('click', async () => {
+    // The free server may be waking up, so say what's happening while the first calls run.
+    const label = b.innerHTML;
+    document.querySelectorAll('[data-demo]').forEach((x) => { x.disabled = true; });
+    b.setAttribute('aria-busy', 'true');
+    b.textContent = 'Opening the demo…';
+    const slow = setTimeout(() => { $('demo-wait').textContent = 'Waking the demo server. The first visit after a quiet spell can take up to a minute.'; }, 3000);
+    let note = '';
     try {
       const t = await api(`/demo/sign-in?as=${b.dataset.demo}`, { method: 'POST' });
       localStorage.setItem(TOKEN, t.access_token);
       await enter();
-    } catch (e) { $('auth-error').textContent = e.message; }
+    } catch (e) { note = `The demo didn't open (${e.message}). Please try again.`; }
+    clearTimeout(slow);
+    $('demo-wait').textContent = note;
+    document.querySelectorAll('[data-demo]').forEach((x) => { x.disabled = false; });
+    b.removeAttribute('aria-busy'); b.innerHTML = label;
   });
 });
 
