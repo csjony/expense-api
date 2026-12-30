@@ -60,6 +60,7 @@ jobs:
             --banner "#demo-banner" "Spendwise tracks a household’s accounts, budgets and bills. This recorded copy uses a made-up household; changes need the live server." \
             --strip /static/
           if [ -n "$LIVE_URL" ]; then printf '{"url":"%s"}\n' "$LIVE_URL" > site/live.json; fi
+          node .github/scripts/copy-check.mjs site expense-api
           cd site
           touch .nojekyll
           git init -q -b gh-pages
