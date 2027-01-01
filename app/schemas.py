@@ -24,6 +24,13 @@ class UserCreate(BaseModel):
     password: Annotated[str, Field(min_length=10, max_length=128)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)] = ""
     currency: Currency = "EUR"
+    # From an invitation link. Without it, a new household is created.
+    invite_code: Annotated[str, Field(max_length=100)] | None = None
+
+
+class PasswordChange(BaseModel):
+    current_password: Annotated[str, Field(max_length=128)]
+    new_password: Annotated[str, Field(min_length=10, max_length=128)]
 
 
 class HouseholdOut(BaseModel):
@@ -76,6 +83,16 @@ class InviteOut(BaseModel):
     email: str
     role: Role
     created_at: datetime
+    expires_at: datetime
+
+
+class JoinIn(BaseModel):
+    invite_code: Annotated[str, Field(min_length=1, max_length=100)]
+
+
+class NewInvite(InviteOut):
+    # Shown this once; the database keeps only its hash.
+    code: str
 
 
 class HouseholdDetail(BaseModel):
@@ -247,6 +264,7 @@ class ImportRow(BaseModel):
     category: str | None
     status: Literal["new", "duplicate", "error"]
     error: str | None = None
+    fingerprint: str | None = Field(None, exclude=True)
 
 
 class ImportResult(BaseModel):

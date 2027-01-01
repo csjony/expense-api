@@ -12,10 +12,11 @@ import io
 import re
 from collections import Counter
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -28,6 +29,9 @@ from app.scope import audit, require_writer
 router = APIRouter(prefix="/imports", tags=["imports"])
 
 MAX_BYTES = 2 * 1024 * 1024
+MAX_ROWS = 5000
+CENT = Decimal("0.01")
+LARGEST = Decimal("9999999999.99")  # what NUMERIC(12, 2) holds
 DATE_NAMES = {"date", "booking date", "transaction date", "buchungstag", "datum", "valuta"}
 TEXT_NAMES = {"description", "merchant", "payee", "name", "details", "verwendungszweck", "memo"}
 AMOUNT_NAMES = {"amount", "betrag", "value", "amount (eur)", "amount eur"}
@@ -66,6 +70,9 @@ def parse_amount(raw: str) -> Decimal | None:
         s = s.replace(",", ".") if len(s.split(",")[-1]) <= 2 else s.replace(",", "")
     try:
         value = Decimal(s)
+        if not value.is_finite() or value > LARGEST:  # Decimal also reads "inf" and "1e99"
+            return None
+        value = value.quantize(CENT, ROUND_HALF_UP)
     except InvalidOperation:
         return None
     return -value if negative else value
@@ -102,9 +109,17 @@ def find(headers: list[str], names: set[str]) -> int | None:
 def parse_csv(content: str) -> tuple[str, list[tuple[int, date | None, str, Decimal | None, str]]]:
     """Returns the detected format and (line, date, merchant, signed amount, error) rows."""
     dialect_sep = ";" if content.count(";") > content.count(",") else ","
-    reader = list(csv.reader(io.StringIO(content), delimiter=dialect_sep))
+    try:
+        reader = list(csv.reader(io.StringIO(content), delimiter=dialect_sep))
+    except csv.Error as error:
+        raise HTTPException(422, f"That isn't a readable CSV file: {error}") from None
     if not reader:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The file is empty")
+        raise HTTPException(422, "The file is empty")
+    if len(reader) > MAX_ROWS:
+        raise HTTPException(
+            422,
+            f"The file has over {MAX_ROWS:,} rows. Split it, for example by year",
+        )
     headers = reader[0]
     di, ti = find(headers, DATE_NAMES), find(headers, TEXT_NAMES)
     ai, dbi, cri = (
@@ -114,7 +129,7 @@ def parse_csv(content: str) -> tuple[str, list[tuple[int, date | None, str, Deci
     )
     if di is None or ti is None or (ai is None and (dbi is None or cri is None)):
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             "Couldn't find the columns. The file needs a date, a description, and either an "
             "amount or debit and credit columns.",
         )
@@ -149,23 +164,32 @@ def parse_csv(content: str) -> tuple[str, list[tuple[int, date | None, str, Deci
     return f"{separator}-separated, {layout} columns, {dates} dates", out
 
 
+def remembered_categories(db: Session, user: User, merchants: set[str]) -> dict[str, int]:
+    """The category each of these merchants was given last time, by lower-case name."""
+    name = func.lower(Transaction.merchant)
+    return {
+        name: category_id
+        for name, category_id in db.execute(
+            select(name, Transaction.category_id)
+            .distinct(name)
+            .where(
+                Transaction.household_id == user.household_id,
+                Transaction.category_id.is_not(None),
+                name.in_({m.lower() for m in merchants}),
+            )
+            .order_by(name, Transaction.occurred_on.desc(), Transaction.id.desc())
+        )
+    }
+
+
 def suggest_category(
-    db: Session, user: User, merchant: str, kind: str, categories: list[Category]
+    merchant: str, kind: str, categories: list[Category], remembered: dict[str, int]
 ) -> Category | None:
     """The category this merchant was given last time, or a keyword guess."""
-    previous = db.scalar(
-        select(Transaction.category_id)
-        .where(
-            Transaction.household_id == user.household_id,
-            Transaction.category_id.is_not(None),
-            Transaction.merchant.ilike(merchant),
-        )
-        .order_by(Transaction.occurred_on.desc())
-        .limit(1)
-    )
-    by_id = {c.id: c for c in categories}
-    if previous in by_id and by_id[previous].kind == kind:
-        return by_id[previous]
+    previous = remembered.get(merchant.lower())
+    for category in categories:
+        if category.id == previous and category.kind == kind:
+            return category
     text = normalise(merchant)
     by_name = {c.name: c for c in categories if c.kind == kind}
     for name, words in KEYWORDS.items():
@@ -175,7 +199,7 @@ def suggest_category(
 
 
 @router.post("/csv", response_model=ImportResult)
-async def import_csv(
+def import_csv(
     file: UploadFile = File(...),
     account_id: int = Form(...),
     commit: bool = Form(False),
@@ -187,85 +211,94 @@ async def import_csv(
     `commit=true` it adds the new rows."""
     require_writer(user)
     account = open_account(db, user, account_id)
-    raw = await file.read(MAX_BYTES + 1)
+    raw = file.file.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "The file is over 2 MB")
-    content = raw.decode("utf-8-sig", errors="replace")
+        raise HTTPException(413, "The file is over 2 MB")
+    content = raw.decode("utf-8-sig", errors="replace").replace("\0", "")
     fmt, parsed = parse_csv(content)
 
-    categories = db.scalars(
-        select(Category).where(Category.household_id == user.household_id)
-    ).all()
+    categories = list(
+        db.scalars(select(Category).where(Category.household_id == user.household_id))
+    )
+    remembered = remembered_categories(db, user, {merchant for _, _, merchant, _, _ in parsed})
     seen: Counter[str] = Counter()
     rows: list[ImportRow] = []
-    to_add: list[Transaction] = []
+    new: dict[str, dict] = {}  # fingerprint -> the transaction it would become
     for line, when, merchant, amount, error in parsed:
+        row = ImportRow(
+            line=line,
+            occurred_on=when,
+            merchant=merchant,
+            amount=None,
+            kind=None,
+            category_id=None,
+            category=None,
+            status="error",
+            error=error,
+        )
+        rows.append(row)
         if error or when is None or amount is None:
-            rows.append(
-                ImportRow(
-                    line=line,
-                    occurred_on=when,
-                    merchant=merchant,
-                    amount=None,
-                    kind=None,
-                    category_id=None,
-                    category=None,
-                    status="error",
-                    error=error,
-                )
-            )
             continue
-        kind = "income" if amount > 0 else "expense"
+        row.kind = "income" if amount > 0 else "expense"
+        row.amount, row.status = abs(amount), "new"
+        category = suggest_category(merchant, row.kind, categories, remembered)
+        if category:
+            row.category_id, row.category = category.id, category.name
         base = f"{account.id}|{when}|{amount}|{normalise(merchant)}"
         seen[base] += 1  # two identical coffees on one day are two rows, not a duplicate
-        fingerprint = hashlib.sha256(f"{base}|{seen[base]}".encode()).hexdigest()
-        exists = db.scalar(
-            select(Transaction.id).where(
-                Transaction.account_id == account.id, Transaction.import_hash == fingerprint
-            )
+        row.fingerprint = hashlib.sha256(f"{base}|{seen[base]}".encode()).hexdigest()
+        new[row.fingerprint] = {
+            "household_id": user.household_id,
+            "account_id": account.id,
+            "category_id": row.category_id,
+            "created_by": user.id,
+            "kind": row.kind,
+            "direction": 1 if row.kind == "income" else -1,
+            "amount": row.amount,
+            "occurred_on": when,
+            "merchant": merchant,
+            "import_hash": row.fingerprint,
+        }
+
+    here = db.scalars(
+        select(Transaction.import_hash).where(
+            Transaction.account_id == account.id, Transaction.import_hash.in_(new)
         )
-        category = suggest_category(db, user, merchant, kind, categories)
-        rows.append(
-            ImportRow(
-                line=line,
-                occurred_on=when,
-                merchant=merchant,
-                amount=abs(amount),
-                kind=kind,
-                category_id=category.id if category else None,
-                category=category.name if category else None,
-                status="duplicate" if exists else "new",
-            )
-        )
-        if not exists:
-            to_add.append(
-                Transaction(
-                    household_id=user.household_id,
-                    account_id=account.id,
-                    category_id=category.id if category else None,
-                    created_by=user.id,
-                    kind=kind,
-                    direction=1 if kind == "income" else -1,
-                    amount=abs(amount),
-                    occurred_on=when,
-                    merchant=merchant,
-                    import_hash=fingerprint,
-                )
-            )
+    ).all()
+    for fingerprint in here:
+        del new[fingerprint]
 
     imported = 0
-    if commit and to_add:
-        db.add_all(to_add)
-        imported = len(to_add)
-        audit(
-            db,
-            user,
-            "import.csv",
-            "account",
-            account.id,
-            f"Imported {imported} transactions into {account.name} from {file.filename or 'a CSV'}",
+    if commit and new:
+        # The unique index decides, not the check above: if the same file is sent twice at
+        # once, the second one waits for the first and then adds nothing.
+        added = set(
+            db.scalars(
+                insert(Transaction)
+                .on_conflict_do_nothing(
+                    index_elements=["account_id", "import_hash"],
+                    index_where=Transaction.import_hash.is_not(None),
+                )
+                .returning(Transaction.import_hash),
+                list(new.values()),
+            )
         )
+        new = {f: t for f, t in new.items() if f in added}
+        imported = len(new)
+        if imported:
+            audit(
+                db,
+                user,
+                "import.csv",
+                "account",
+                account.id,
+                f"Imported {imported} transactions into {account.name} from "
+                f"{(file.filename or 'a CSV')[:80]}",
+            )
         db.commit()
+    for row in rows:
+        if row.fingerprint and row.fingerprint not in new:
+            row.status = "duplicate"
     counts = Counter(r.status for r in rows)
     return ImportResult(
         format=fmt,

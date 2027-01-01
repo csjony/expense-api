@@ -55,9 +55,12 @@ def filtered(
     if kind:
         filters.append(Transaction.kind == kind)
     if q:
-        pattern = f"%{q.strip()}%"
+        # autoescape: a search for "50%" looks for that, not for anything after 50
         filters.append(
-            or_(Transaction.merchant.ilike(pattern), Transaction.description.ilike(pattern))
+            or_(
+                Transaction.merchant.icontains(q.strip(), autoescape=True),
+                Transaction.description.icontains(q.strip(), autoescape=True),
+            )
         )
     if date_from:
         filters.append(Transaction.occurred_on >= date_from)
@@ -134,6 +137,12 @@ def list_transactions(
     )
 
 
+def plain_cell(text: str) -> str:
+    """Spreadsheets run a cell that starts with one of these as a formula. Merchant names
+    come from bank files, so a leading quote keeps them text."""
+    return f"'{text}" if text.startswith(("=", "+", "-", "@", "\t", "\r")) else text
+
+
 @router.get("/transactions/export.csv", response_class=StreamingResponse)
 def export_csv(
     f: Filters = Depends(),
@@ -151,13 +160,13 @@ def export_csv(
         writer.writerow(
             [
                 t.occurred_on.isoformat(),
-                t.account.name,
+                plain_cell(t.account.name),
                 t.kind,
                 f"{t.direction * t.amount:.2f}",
-                t.category.name if t.category else "",
-                t.merchant,
-                t.description,
-                " ".join(t.tags or []),
+                plain_cell(t.category.name if t.category else ""),
+                plain_cell(t.merchant),
+                plain_cell(t.description),
+                plain_cell(" ".join(t.tags or [])),
             ]
         )
     return StreamingResponse(
@@ -172,9 +181,7 @@ def check_category(db: Session, user: User, category_id: int | None, kind: str) 
         return
     category = get_own_category(db, user, category_id)
     if category.kind != kind:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, f"{category.name} is an {category.kind} category"
-        )
+        raise HTTPException(422, f"{category.name} is an {category.kind} category")
 
 
 @router.post("/transactions", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
@@ -282,7 +289,7 @@ def create_transfer(
     """Moves money between two of the household's accounts: two rows, one transaction."""
     require_writer(user)
     if body.from_account_id == body.to_account_id:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Pick two different accounts")
+        raise HTTPException(422, "Pick two different accounts")
     source = open_account(db, user, body.from_account_id)
     target = open_account(db, user, body.to_account_id)
     group = str(uuid.uuid4())

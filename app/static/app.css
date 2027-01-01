@@ -9,6 +9,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: var(--brand); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 h1, h2, h3 { line-height: 1.2; margin: 0; }
 h2 { font-size: 16px; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
@@ -63,7 +64,7 @@ label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; color: var(-
 .mock-cap { margin: 8px 4px 0; font-size: 12.5px; color: var(--muted, #6b7280); text-align: right; }
 .features { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; padding-bottom: 56px; }
 .features article { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-.features h3 { font-size: 16px; margin-bottom: 6px; }
+.features h2 { font-size: 16px; margin-bottom: 6px; }
 .features p { margin: 0; color: var(--ink2); font-size: 14px; }
 .auth { padding-bottom: 56px; display: grid; place-items: center; }
 .auth-card { width: min(420px, 100%); }

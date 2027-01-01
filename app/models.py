@@ -9,6 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -52,6 +53,8 @@ class User(Base):
         ForeignKey("households.id", ondelete="RESTRICT"), index=True
     )
     role: Mapped[str] = mapped_column(String(10), default="owner")
+    # Tokens carry this number; raising it ends every session the person has.
+    session_version: Mapped[int] = mapped_column(default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     household: Mapped[Household] = relationship(lazy="joined")
@@ -68,11 +71,13 @@ class User(Base):
 
 
 class Invite(Base):
-    """An email invited to join a household. Registering with that email joins it."""
+    """An invitation to join a household, for one email. Joining needs its secret code too;
+    only the code's hash is kept."""
 
     __tablename__ = "invites"
     __table_args__ = (
         UniqueConstraint("household_id", "email", name="uq_invite_household_email"),
+        UniqueConstraint("code_hash", name="uq_invite_code"),
         CheckConstraint(f"role IN {ROLES}", name="ck_invite_role"),
     )
 
@@ -81,7 +86,20 @@ class Invite(Base):
     email: Mapped[str] = mapped_column(String(254), index=True)
     role: Mapped[str] = mapped_column(String(10), default="member")
     invited_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    code_hash: Mapped[str] = mapped_column(String(64))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class SignInFailure(Base):
+    """Recent wrong passwords per email, so guessing can be slowed down."""
+
+    __tablename__ = "sign_in_failures"
+    __table_args__ = (Index("ix_sign_in_failures", "email_hash", "at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    email_hash: Mapped[str] = mapped_column(String(64))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class Account(Base):
@@ -202,6 +220,7 @@ class RecurringRule(Base):
     __table_args__ = (
         CheckConstraint("amount > 0", name="ck_recurring_amount_positive"),
         CheckConstraint(f"cadence IN {CADENCES}", name="ck_recurring_cadence"),
+        CheckConstraint("day_of_month BETWEEN 1 AND 31", name="ck_recurring_day"),
         CheckConstraint("kind IN ('expense', 'income')", name="ck_recurring_kind"),
     )
 
@@ -218,6 +237,8 @@ class RecurringRule(Base):
     merchant: Mapped[str] = mapped_column(String(80))
     cadence: Mapped[str] = mapped_column(String(8), default="monthly")
     next_date: Mapped[date] = mapped_column(Date)
+    # The day it belongs to: a rule on the 31st books on April 30th and is back on May 31st.
+    day_of_month: Mapped[int]
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     category: Mapped[Category | None] = relationship(lazy="joined")

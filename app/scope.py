@@ -9,10 +9,15 @@ from typing import Any, TypeVar
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import AuditEvent, Transaction, User
 from app.schemas import TransactionOut
 
 T = TypeVar("T")
+
+DEMO_EMAIL = "maya@spendwise.example"
+PARTNER_EMAIL = "sam@spendwise.example"
+DEMO_EMAILS = (DEMO_EMAIL, PARTNER_EMAIL)
 
 
 def get_in_household(db: Session, model: type[T], user: User, item_id: int, label: str) -> T:
@@ -30,6 +35,14 @@ def require_writer(user: User) -> None:
 def require_owner(user: User) -> None:
     if user.role != "owner":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a household owner can do that")
+
+
+def not_in_demo(user: User) -> None:
+    """The public demo signs everyone in as the same two people, so nobody may lock them out."""
+    if get_settings().expense_demo and user.email in DEMO_EMAILS:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "The demo's two people are shared, so this is switched off"
+        )
 
 
 def audit(

@@ -116,3 +116,23 @@ def test_amount_must_be_positive(client):
     h = signup(client)
     body = {"account_id": first_account(client, h), "amount": "-3", "occurred_on": "2026-03-01"}
     assert client.post("/transactions", json=body, headers=h).status_code == 422
+
+
+def test_export_keeps_formulas_as_text_and_search_takes_signs_literally(client):
+    h = signup(client)
+    spend(client, h, "1", "2026-03-01", merchant='=HYPERLINK("http://x","y")')
+    spend(client, h, "2", "2026-03-02", merchant="50% off")
+    spend(client, h, "3", "2026-03-03", merchant="500 things")
+    assert "'=HYPERLINK" in client.get("/transactions/export.csv", headers=h).text
+    found = client.get("/transactions", params={"q": "50%"}, headers=h).json()["items"]
+    assert [t["merchant"] for t in found] == ["50% off"]
+
+
+def test_a_category_in_use_keeps_its_kind(client):
+    h = signup(client)
+    groceries = category_id(client, h, "Groceries")
+    spend(client, h, "4", "2026-03-01", category_id=groceries)
+    url = f"/categories/{groceries}"
+    r = client.put(url, json={"name": "Groceries", "kind": "income"}, headers=h)
+    assert r.status_code == 409
+    assert client.put(url, json={"name": "Food", "kind": "expense"}, headers=h).status_code == 200

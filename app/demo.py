@@ -25,11 +25,8 @@ from app.models import (
     User,
 )
 from app.routers.recurring import run_due
-from app.security import hash_password
-
-DEMO_EMAIL = "maya@spendwise.example"
-PARTNER_EMAIL = "sam@spendwise.example"
-DEMO_EMAILS = (DEMO_EMAIL, PARTNER_EMAIL)
+from app.scope import DEMO_EMAIL, DEMO_EMAILS, PARTNER_EMAIL
+from app.security import hash_password, new_code, sha256
 
 CATEGORIES = [
     ("Groceries", "expense", "#16a34a", 520),
@@ -118,7 +115,15 @@ def seed(db: Session, today: date | None = None) -> User:
         role="member",
     )
     db.add_all([maya, sam])
-    db.add(Invite(household_id=home.id, email="accountant@ledgerly.example", role="viewer"))
+    db.add(
+        Invite(
+            household_id=home.id,
+            email="accountant@ledgerly.example",
+            role="viewer",
+            code_hash=sha256(new_code()),
+            expires_at=datetime.now(UTC) + timedelta(days=7),
+        )
+    )
     db.flush()
 
     start = first_of_month(today, 11)
@@ -210,6 +215,7 @@ def seed(db: Session, today: date | None = None) -> User:
                 merchant=merchant,
                 cadence=cadence,
                 next_date=first,
+                day_of_month=first.day,
             )
         )
     db.flush()

@@ -118,7 +118,7 @@ def budget_status(
         while day <= end:
             if day >= start and day > today:
                 pending[rule.category_id] = pending.get(rule.category_id, ZERO) + rule.amount
-            day = advance(day, rule.cadence, rule.next_date.day)
+            day = advance(day, rule.cadence, rule.day_of_month)
     rows = db.execute(
         select(Budget, Category)
         .join(Category, Category.id == Budget.category_id)

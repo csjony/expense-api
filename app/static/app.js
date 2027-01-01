@@ -309,7 +309,7 @@ async function loadTx() {
   const end = Math.min(page.total, page.offset + page.items.length);
   box.innerHTML = `
     <div class="totals"><span><b>${page.total}</b> transactions</span><span>Income <b class="pos">${money(page.sum_in)}</b></span><span>Spending <b>${money(page.sum_out)}</b></span><span class="muted">transfers not counted</span></div>
-    <table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="num">Amount</th><th></th></tr></thead>
+    <table><thead><tr><th>Date</th><th>Merchant</th><th>Category</th><th>Account</th><th class="num">Amount</th><th><span class="sr">Actions</span></th></tr></thead>
     <tbody>${page.items.map((t) => txRow(t)).join('') || '<tr><td colspan="6" class="empty">Nothing matches these filters.</td></tr>'}</tbody></table>
     <div class="pager"><span>${page.total ? `${page.offset + 1}–${end} of ${page.total}` : ''}</span><span><button class="btn sm" id="pg-prev" type="button" ${page.offset ? '' : 'disabled'}>Previous</button> <button class="btn sm" id="pg-next" type="button" ${end < page.total ? '' : 'disabled'}>Next</button></span></div>`;
   $('pg-prev').onclick = () => { txState.offset = Math.max(0, txState.offset - txState.limit); loadTx(); };
@@ -468,7 +468,7 @@ views.recurring = async (el, actions) => {
       <div class="card kpi"><span>Regular income</span><b>${money(inc)}</b><em>per month</em></div>
       <div class="card kpi"><span>Left after bills</span><b>${money(inc - out)}</b><em>for everything else</em></div>
       <div class="card kpi"><span>Active rules</span><b>${rules.filter((r) => r.active).length}</b><em>${rules.filter((r) => !r.active).length} paused</em></div></div>
-    <div class="card"><p class="muted small" style="margin-top:0">Due payments book themselves when someone opens Spendwise, each one exactly once.</p><table class="stack"><thead><tr><th>Payment</th><th>Category</th><th>Account</th><th>Repeats</th><th>Next</th><th class="num">Amount</th><th class="num">Per month</th><th></th></tr></thead><tbody>
+    <div class="card"><p class="muted small" style="margin-top:0">Due payments book themselves when someone opens Spendwise, each one exactly once.</p><table class="stack"><thead><tr><th>Payment</th><th>Category</th><th>Account</th><th>Repeats</th><th>Next</th><th class="num">Amount</th><th class="num">Per month</th><th><span class="sr">Actions</span></th></tr></thead><tbody>
     ${rules.map((r) => `<tr style="${r.active ? '' : 'opacity:.55'}"><td><b>${esc(r.merchant)}</b>${r.active ? '' : ' <span class="badge">paused</span>'}</td><td data-l="Category">${r.category ? esc(r.category) : '<span class="muted">–</span>'}</td><td class="muted" data-l="Account">${esc(r.account)}</td><td data-l="Repeats">${r.cadence}</td><td class="nowrap" data-l="Next">${dayLabel(r.next_date)}</td>
       <td class="num ${r.kind === 'income' ? 'pos' : ''}" data-l="Amount">${r.kind === 'income' ? '+' : '−'}${money(r.amount)}</td><td class="num muted" data-l="Per month">${money(r.monthly)}</td>
       <td class="row-actions">${S.canWrite ? `<button class="btn sm ghost" data-toggle="${r.id}" type="button">${r.active ? 'Pause' : 'Resume'}</button><button class="btn sm ghost" data-edit-rule="${r.id}" type="button">Edit</button><button class="btn sm ghost danger" data-del-rule="${r.id}" type="button">Delete</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="8" class="empty">No recurring payments yet.</td></tr>'}
@@ -612,14 +612,37 @@ views.settings = async (el) => {
       <label>Currency <input name="currency" maxlength="3" pattern="[A-Z]{3}" required value="${esc(h.household.currency)}" ${S.isOwner ? '' : 'disabled'}></label>
       ${S.isOwner ? '<div class="span2"><button class="btn primary">Save</button></div>' : '<p class="muted small span2">Only owners can change these.</p>'}</form></div>
     <div class="card"><h2>Roles</h2><div class="list"><div class="list-item"><span><b>Owner</b> manages members and settings</span></div><div class="list-item"><span><b>Member</b> adds and edits money, budgets and bills</span></div><div class="list-item"><span><b>Viewer</b> sees everything, changes nothing (for an accountant)</span></div></div></div></div>
-    <div class="card" style="margin-top:18px"><h2>Members</h2><table><tbody>${h.members.map((m) => `<tr><td style="width:44px"><span class="avatar sm">${initials(m.name || m.email)}</span></td><td><b>${esc(m.name || m.email)}</b>${m.id === S.me.id ? ' <span class="badge">you</span>' : ''}<div class="muted small">${esc(m.email)}</div></td><td class="num">${roleSel(m)}</td></tr>`).join('')}</tbody></table></div>
+    <div class="card" style="margin-top:18px"><h2>Members</h2><table><tbody>${h.members.map((m) => `<tr><td style="width:44px"><span class="avatar sm">${initials(m.name || m.email)}</span></td><td><b>${esc(m.name || m.email)}</b>${m.id === S.me.id ? ' <span class="badge">you</span>' : ''}<div class="muted small">${esc(m.email)}</div></td><td class="num">${roleSel(m)}</td><td class="row-actions">${(S.isOwner || m.id === S.me.id) && h.members.length > 1 ? `<button class="btn sm ghost danger" data-remove="${m.id}" type="button">${m.id === S.me.id ? 'Leave' : 'Remove'}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <div class="card" style="margin-top:18px"><h2>Invitations</h2>
-      ${h.invites.length ? `<table><tbody>${h.invites.map((i) => `<tr><td>${esc(i.email)}</td><td><span class="badge">${i.role}</span></td><td class="muted small">sent ${dayLabel(i.created_at.slice(0, 10))}</td><td class="row-actions">${S.isOwner ? `<button class="btn sm ghost danger" data-uninvite="${i.id}" type="button">Withdraw</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No open invitations.</p>'}
-      ${S.isOwner ? `<form id="invite" class="filters" style="margin-top:12px"><label>Email <input name="email" type="email" required placeholder="partner@example.com"></label><label>Role <select name="role"><option>member</option><option>viewer</option><option>owner</option></select></label><button class="btn primary">Invite</button></form><p class="muted small">They join this household when they create a Spendwise account with that email.</p>` : ''}</div>`;
+      ${h.invites.length ? `<table><tbody>${h.invites.map((i) => `<tr><td>${esc(i.email)}</td><td><span class="badge">${i.role}</span></td><td class="muted small">until ${dayLabel(i.expires_at.slice(0, 10))}</td><td class="row-actions">${S.isOwner ? `<button class="btn sm ghost danger" data-uninvite="${i.id}" type="button">Withdraw</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No open invitations.</p>'}
+      ${S.isOwner ? `<form id="invite" class="filters" style="margin-top:12px"><label>Email <input name="email" type="email" required placeholder="partner@example.com"></label><label>Role <select name="role"><option>member</option><option>viewer</option><option>owner</option></select></label><button class="btn primary">Invite</button></form><p class="muted small">You get a link to send them. It works once, for that email, for seven days.</p>` : ''}</div>
+    <div class="card" style="margin-top:18px"><h2>Your sign-in</h2><p class="muted small">Changing the password signs out every other device. Signing out everywhere ends this session too.</p><div class="actions"><button class="btn" id="password-change" type="button">Change password</button> <button class="btn ghost" id="everywhere" type="button">Sign out everywhere</button></div></div>`;
   const hh = $('hh');
   hh.onsubmit = async (e) => { e.preventDefault(); try { await api('/household', { method: 'PUT', body: Object.fromEntries(new FormData(hh)) }); await loadMe(); toast('Saved'); render(); } catch (err) { toast(err.message); } };
   const inv = $('invite');
-  if (inv) inv.onsubmit = async (e) => { e.preventDefault(); try { await api('/household/invites', { method: 'POST', body: Object.fromEntries(new FormData(inv)) }); toast('Invitation saved'); render(); } catch (err) { toast(err.message); } };
+  if (inv) inv.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const made = await api('/household/invites', { method: 'POST', body: Object.fromEntries(new FormData(inv)) });
+      // The code stays after the #, so it never reaches a server log.
+      const link = `${location.origin}${location.pathname}#/join/${made.code}`;
+      render();
+      await modal(`Invitation for ${made.email}`, `<label>Send them this link <input id="invite-link" readonly value="${esc(link)}"></label><p class="muted small">It is shown this once. Inviting the same email again makes a new link and ends this one.</p>`, () => navigator.clipboard?.writeText(link).then(() => toast('Link copied')), 'Copy link');
+    } catch (err) { toast(err.message); }
+  };
+  $('password-change').onclick = () => modal('Change your password', '<label>Current password <input name="current_password" type="password" autocomplete="current-password" required></label><label>New password <input name="new_password" type="password" autocomplete="new-password" minlength="10" required></label>', async (f) => {
+    const t = await api('/auth/password', { method: 'PUT', body: Object.fromEntries(f) });
+    localStorage.setItem(TOKEN, t.access_token);
+    toast('Password changed');
+  }, 'Change');
+  $('everywhere').onclick = async () => { try { await api('/auth/sign-out-everywhere', { method: 'POST' }); signOut(); } catch (err) { toast(err.message); } };
+  el.querySelectorAll('[data-remove]').forEach((b) => {
+    b.onclick = async () => {
+      const m = h.members.find((x) => x.id === Number(b.dataset.remove)), self = m.id === S.me.id;
+      const ok = await modal(self ? 'Leave this household?' : `Remove ${esc(m.name || m.email)}?`, `<p>${self ? 'You lose' : 'They lose'} access to it at once. What was added stays here.</p>`, () => api(`/household/members/${m.id}`, { method: 'DELETE' }), self ? 'Leave' : 'Remove');
+      if (ok) { await loadMe(); if (self) await refreshAccounts(); render(); }
+    };
+  });
   el.querySelectorAll('[data-uninvite]').forEach((b) => { b.onclick = async () => { await api(`/household/invites/${b.dataset.uninvite}`, { method: 'DELETE' }); render(); }; });
   el.querySelectorAll('[data-member]').forEach((s) => {
     s.onchange = async () => { try { await api(`/household/members/${s.dataset.member}`, { method: 'PUT', body: { role: s.value } }); toast('Role changed'); await loadMe(); render(); } catch (err) { toast(err.message); render(); } };
@@ -631,6 +654,7 @@ async function render() {
   const view = (location.hash.match(/^#\/(\w+)/) || [])[1] || 'overview';
   if (!views[view]) { location.hash = '#/overview'; return; }
   document.querySelectorAll('#nav a').forEach((a) => a.classList.toggle('active', a.dataset.view === view));
+  document.querySelector('#nav a.active').scrollIntoView({ block: 'nearest', inline: 'center' });
   $('view-title').textContent = titles[view];
   $('toast').hidden = true;
   const actions = $('view-actions');
@@ -651,7 +675,10 @@ async function loadMe() {
   $('me-avatar').textContent = initials(S.me.name || S.me.email);
 }
 
-function showApp(on) { $('landing').hidden = on; $('shell').hidden = !on; }
+function showApp(on) {
+  $('landing').hidden = on; $('shell').hidden = !on;
+  if (!on && joinCode) $('sign-in').scrollIntoView();
+}
 function signOut() { localStorage.removeItem(TOKEN); showApp(false); if (location.hash.startsWith('#/')) history.replaceState(null, '', location.pathname); }
 $('sign-out').addEventListener('click', signOut);
 
@@ -698,23 +725,33 @@ document.querySelectorAll('[data-demo]').forEach((b) => {
   });
 });
 
+const joinCode = (location.hash.match(/^#\/join\/([\w-]+)$/) || [])[1];
 let registering = false;
-$('auth-switch').addEventListener('click', () => {
-  registering = !registering;
-  $('auth-title').textContent = registering ? 'Create your household' : 'Sign in';
+function setRegistering(on) {
+  registering = on;
+  $('auth-title').textContent = registering ? (joinCode ? 'Join the household' : 'Create your household') : 'Sign in';
   $('auth-submit').textContent = registering ? 'Create account' : 'Sign in';
   $('auth-switch').textContent = registering ? 'Already have an account? Sign in' : 'New here? Create an account';
   $('name-field').hidden = !registering;
   $('password').autocomplete = registering ? 'new-password' : 'current-password';
-});
+}
+$('auth-switch').addEventListener('click', () => setRegistering(!registering));
+if (joinCode) {
+  setRegistering(true);
+  $('join-note').hidden = false;
+}
 $('auth-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   $('auth-error').textContent = '';
   const email = $('email').value, password = $('password').value;
   try {
-    if (registering) await api('/auth/register', { method: 'POST', body: { email, password, name: $('name').value } });
+    if (registering) await api('/auth/register', { method: 'POST', body: { email, password, name: $('name').value, ...(joinCode ? { invite_code: joinCode } : {}) } });
     const t = await api('/auth/token', { method: 'POST', form: { username: email, password } });
     localStorage.setItem(TOKEN, t.access_token);
+    if (joinCode) {
+      if (!registering) await api('/household/join', { method: 'POST', body: { invite_code: joinCode } });
+      history.replaceState(null, '', location.pathname);
+    }
     await enter();
   } catch (err) { $('auth-error').textContent = err.message; }
 });

@@ -6,9 +6,9 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.demo import DEMO_EMAIL, PARTNER_EMAIL
 from app.models import User
 from app.schemas import Token
+from app.scope import DEMO_EMAIL, PARTNER_EMAIL
 from app.security import create_access_token
 
 router = APIRouter(tags=["demo"])
@@ -29,4 +29,4 @@ def demo_sign_in(
     user = db.scalar(select(User).where(User.email == email))
     if not get_settings().expense_demo or user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
-    return Token(access_token=create_access_token(user.id))
+    return Token(access_token=create_access_token(user.id, user.session_version))

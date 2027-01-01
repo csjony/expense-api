@@ -15,10 +15,10 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
         detail="Invalid or expired token",
         headers={"WWW-Authenticate": "Bearer"},
     )
-    user_id = decode_access_token(token)
-    if user_id is None:
+    claims = decode_access_token(token)
+    if claims is None:
         raise unauthorized
-    user = db.get(User, user_id)
-    if user is None:
+    user = db.get(User, claims[0])
+    if user is None or user.session_version != claims[1]:
         raise unauthorized
     return user

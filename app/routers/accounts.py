@@ -2,13 +2,13 @@ from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Account, User
+from app.models import Account, RecurringRule, User
 from app.schemas import AccountIn, AccountOut, AccountUpdate
 from app.scope import audit, get_in_household, require_writer
 
@@ -103,6 +103,17 @@ def update_account(
     """Renames, changes the opening balance, or archives (hides from forms; history stays)."""
     require_writer(user)
     account = get_in_household(db, Account, user, account_id, "Account")
+    if body.archived and not account.archived:
+        rules = db.scalar(
+            select(func.count()).where(
+                RecurringRule.account_id == account.id, RecurringRule.active.is_(True)
+            )
+        )
+        if rules:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                f"Recurring payments still use {account.name}: move or pause them first ({rules})",
+            )
     for field, value in body.model_dump().items():
         setattr(account, field, value)
     try:

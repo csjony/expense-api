@@ -46,17 +46,34 @@ def client(engine):
     connection.close()
 
 
-def signup(client: TestClient, email: str = "ana@example.com", currency: str = "EUR") -> dict:
+def signup(
+    client: TestClient,
+    email: str = "ana@example.com",
+    currency: str = "EUR",
+    invite_code: str | None = None,
+) -> dict:
     """Registers a user and returns the Authorization header for them."""
     password = "correct horse battery"
     r = client.post(
         "/auth/register",
-        json={"email": email, "password": password, "currency": currency, "name": email[:3]},
+        json={
+            "email": email,
+            "password": password,
+            "currency": currency,
+            "name": email[:3],
+            "invite_code": invite_code,
+        },
     )
     assert r.status_code == 201, r.text
     r = client.post("/auth/token", data={"username": email, "password": password})
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+
+def invite(client: TestClient, owner: dict, email: str, role: str = "member") -> str:
+    r = client.post("/household/invites", json={"email": email, "role": role}, headers=owner)
+    assert r.status_code == 201, r.text
+    return r.json()["code"]
 
 
 def first_account(client: TestClient, headers: dict) -> int:

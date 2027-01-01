@@ -36,17 +36,19 @@ The live app runs on a free server that sleeps when idle, so the first visit can
 
 - Multi-tenant data access done in one place: every query is scoped to the caller's household, and other households' records return 404, not 403.
 - Money handled as `NUMERIC` and `Decimal`, with reports computed in SQL (`GROUP BY`, `FILTER`, `generate_series`).
-- Concurrency and idempotency: recurring bills book once under row locks, and re-importing the same bank statement adds nothing.
+- Concurrency and idempotency: recurring bills book once under row locks, and the same bank statement sent eight times at once is imported once. [`tests/test_same_moment.py`](tests/test_same_moment.py) proves both with real parallel connections.
+- Joining a household needs a one-time code, not only the invited email, and a removed member loses access with their next request.
 - Migrations that move real data, tested by building the test database from them.
 
 **Code worth reading**
 
 | File | Why |
 | --- | --- |
+| [`app/routers/auth.py`](app/routers/auth.py) | Invitation codes, slowed-down password guessing, sessions that can be ended |
 | [`app/scope.py`](app/scope.py) | Household scoping, role checks and the audit helper every router uses |
-| [`app/routers/budgets.py`](app/routers/budgets.py#L82) | Budget pace: projects the month end from day-to-day spending plus bills still due |
-| [`app/routers/recurring.py`](app/routers/recurring.py#L50) | Books due payments exactly once with `SELECT ... FOR UPDATE` |
-| [`app/routers/imports.py`](app/routers/imports.py#L200) | CSV import: format detection and per-row fingerprints for de-duplication |
+| [`app/routers/budgets.py`](app/routers/budgets.py) | Budget pace: projects the month end from day-to-day spending plus bills still due |
+| [`app/routers/recurring.py`](app/routers/recurring.py) | Books due payments exactly once with `SELECT ... FOR UPDATE` |
+| [`app/routers/imports.py`](app/routers/imports.py) | CSV import: format detection and per-row fingerprints for de-duplication |
 | [`alembic/versions/0002_households_accounts.py`](alembic/versions/0002_households_accounts.py) | A migration that turns single users into households and moves their data |
 | [`tests/test_household.py`](tests/test_household.py) | Isolation between households and role enforcement |
 
@@ -54,7 +56,7 @@ The live app runs on a free server that sleeps when idle, so the first visit can
 
 | | |
 | --- | --- |
-| **Households and roles** | Everyone in a household sees the same money. Owners invite people as owner, member or viewer (read-only, for an accountant). The last owner can't be demoted. |
+| **Households and roles** | Everyone in a household sees the same money. Owners invite people as owner, member or viewer (read-only, for an accountant). An invitation is a link that works once, for that email, for seven days. Owners can remove people and members can leave; there is always at least one owner. |
 | **Accounts and transfers** | Checking, savings, credit card and cash, each with a live balance and month-end history. A transfer is two linked rows that move money without counting as income or spending, and deleting one side deletes both. |
 | **Transactions** | Income and expenses with merchant, category, notes and tags. Search, filter by account, category, type, dates, amount and tag, sort, page, and export what matches to CSV. |
 | **Budgets that warn early** | Per category per month. Day-to-day spending is projected to the month end at the current pace, bills still due are added as known amounts, and the budget warns when that lands over, or at 90%. |
@@ -87,7 +89,8 @@ app/
   routers/         One file per area of the API
   demo.py          The public demo's made-up household and its year of money
   static/          The web app: index.html, app.css, app.js
-alembic/versions/  0001 the original single-user schema, 0002 households and the rest
+alembic/versions/  0001 the original single-user schema, 0002 households and the rest,
+                   0003 invitation codes, session numbers, each rule's own day
 tests/             pytest against a real PostgreSQL database
 ```
 
@@ -105,9 +108,13 @@ Every request is scoped to the caller's household in one place (`scope.py`): rec
 ### Security
 
 - Argon2id password hashing, HS256 JWTs with the algorithm pinned and `sub` and `exp` required; the secret must be at least 32 characters or the app won't start.
-- Sign-in gives the same answer for a wrong password and an unknown email.
+- Sign-in gives the same answer, in the same time, for a wrong password and an unknown email, and pauses for 15 minutes after 10 wrong passwords for one email. That count is kept in PostgreSQL, so every copy of the app shares it. The cost of counting per email: someone can pause another person's sign-in on purpose, though not the sessions they already have.
+- Tokens carry a session number. Changing the password or "Sign out everywhere" raises it, and every older token stops working.
+- Joining a household takes the code from the invitation link. Registration doesn't verify emails, so an invited address alone opens nothing. Only the code's SHA-256 is stored, and the link keeps it after the `#`, out of server logs.
 - Roles are checked on the server for every write, not only hidden in the web app.
-- Uploads are capped at 2 MB and parsed as text, never executed. Input lengths, currency codes, colours, amounts and dates are validated.
+- Uploads are capped at 2 MB and 5,000 rows and parsed as text, never executed. Exported cells that a spreadsheet would run as a formula are written as text. Input lengths, currency codes, colours, amounts and dates are validated.
+- A Content-Security-Policy allows only the app's own scripts, and answers with personal data are never cached.
+- The image installs exact package versions with their hashes, and CI checks them for known vulnerabilities.
 - The Docker image runs as a non-root user; secrets come from environment variables.
 
 ## Quick start
@@ -151,11 +158,14 @@ curl -s localhost:8000/reports/insights -H "$H"
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/auth/register`, `/auth/token` | Create an account (joins a household if invited), sign in |
+| POST | `/auth/register`, `/auth/token` | Create an account (with `invite_code`, joins that household), sign in |
+| PUT | `/auth/password` | Change the password and end every other session |
+| POST | `/auth/sign-out-everywhere` | End every session |
 | GET | `/auth/me` | The signed-in user, role and household |
 | GET, PUT | `/household` | Members and invites; rename, change currency (owner) |
 | POST, DELETE | `/household/invites` | Invite by email with a role, or withdraw (owner) |
-| PUT | `/household/members/{id}` | Change a member's role (owner) |
+| POST | `/household/join` | Use an invitation with an account you already have |
+| PUT, DELETE | `/household/members/{id}` | Change a role or remove someone (owner); leave (yourself) |
 | GET, POST, PUT | `/accounts` | Accounts with balance, count and month-end history |
 | GET, POST, PUT, DELETE | `/categories` | Income and expense categories with colours |
 | GET, POST | `/transactions` | Search, filter, sort, page, totals; add income or an expense |
@@ -181,7 +191,7 @@ pytest -q
 ruff check . && ruff format --check .
 ```
 
-Each test runs in a transaction that's rolled back afterwards. They cover sign-up, invites and roles, isolation between households, balances through income, spending and transfers, filters and export, budget pace, cash flow with empty months, insights, recurring booking exactly once, CSV preview, import and de-duplication, and the demo data itself.
+Most tests run in a transaction that's rolled back afterwards; the ones about races use real parallel connections, and one migrates a database that already has data. They cover sign-up, invitations and roles, throttled sign-in, ended sessions, isolation between households, balances through income, spending and transfers, filters and export, budget pace, cash flow with empty months, insights, recurring booking exactly once, CSV preview, import and de-duplication, and the demo data itself.
 
 CI (`.github/workflows/ci.yml`) runs lint, the format check and the tests against a PostgreSQL service and builds the Docker image. The Demo site workflow starts the app in Docker, drives it with Playwright and publishes the screenshots to GitHub Pages.
 
@@ -189,5 +199,5 @@ CI (`.github/workflows/ci.yml`) runs lint, the format check and the tests agains
 
 - Bank connections through an open-banking aggregator in place of CSV files
 - Splitting a shared expense between members, with who owes whom
-- Refresh tokens, rate limiting on sign-in and email delivery for invites
+- Email delivery, for invitations, address checks and forgotten passwords
 - Multi-currency accounts with stored exchange rates

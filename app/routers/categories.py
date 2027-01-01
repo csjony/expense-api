@@ -1,11 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.deps import get_current_user
-from app.models import Category, User
+from app.models import Budget, Category, RecurringRule, Transaction, User
 from app.schemas import CategoryIn, CategoryOut
 from app.scope import audit, get_in_household, require_writer
 
@@ -51,6 +51,20 @@ def update_category(
 ):
     require_writer(user)
     category = get_own_category(db, user, category_id)
+    if body.kind != category.kind and db.scalar(
+        select(
+            or_(
+                *(
+                    select(model.id).where(model.category_id == category.id).exists()
+                    for model in (Transaction, RecurringRule, Budget)
+                )
+            )
+        )
+    ):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"{category.name} is in use as an {category.kind} category. Add a new one instead",
+        )
     for field, value in body.model_dump().items():
         setattr(category, field, value)
     try:

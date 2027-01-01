@@ -10,10 +10,10 @@
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true"><symbol id="i-layout-dashboard" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" /></symbol><symbol id="i-arrow-left-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4" /> <path d="M4 7h16" /> <path d="m16 21 4-4-4-4" /> <path d="M20 17H4" /></symbol><symbol id="i-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" /> <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" /></symbol><symbol id="i-chart-pie" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z" /> <path d="M21.21 15.89A10 10 0 1 1 8 2.83" /></symbol><symbol id="i-repeat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4" /> <path d="M3 11v-1a4 4 0 0 1 4-4h14" /> <path d="m7 22-4-4 4-4" /> <path d="M21 13v1a4 4 0 0 1-4 4H3" /></symbol><symbol id="i-chart-line" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="m19 9-5 5-4-4-3 3" /></symbol><symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol><symbol id="i-history" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /> <path d="M12 7v5l4 2" /></symbol><symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol><symbol id="i-log-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol></svg>
-<div id="demo-banner" class="demo-banner" hidden>Public demo with made-up data. It resets whenever the server restarts. <a href="https://github.com/csjony/expense-api">Source on GitHub</a></div>
+<aside id="demo-banner" class="demo-banner" aria-label="About this demo" hidden>Public demo with made-up data. It resets whenever the server restarts. <a href="https://github.com/csjony/expense-api">Source on GitHub</a></aside>
 
 <!-- Landing page -->
-<div id="landing" hidden>
+<main id="landing" hidden>
   <header class="land-top wrap">
     <span class="brand"><span class="mark"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 21l5-6 4 3 5-7" /></svg></span> Spendwise</span>
     <nav><a href="#features">Features</a><a href="/docs">API docs</a><a href="https://github.com/csjony/expense-api">GitHub</a><a href="#sign-in" class="btn ghost">Sign in</a></nav>
@@ -43,17 +43,18 @@
     </div>
   </section>
   <section id="features" class="features wrap">
-    <article><h3>All your accounts</h3><p>Checking, savings, credit card and cash, with balances and transfers that move money without counting it as spending.</p></article>
-    <article><h3>Budgets that warn early</h3><p>Each budget projects where the month will end at today's pace, and warns you while there's still time to change course.</p></article>
-    <article><h3>Bills on autopilot</h3><p>Rent, salary and subscriptions book themselves on their day, exactly once, even when two of you are signed in.</p></article>
-    <article><h3>Bank CSV import</h3><p>Drop in a statement from almost any bank. Spendwise reads the format, suggests categories and skips rows it already has.</p></article>
-    <article><h3>Insights, not just totals</h3><p>Month against month, day by day: the merchants and categories that moved, your savings rate and what subscriptions cost.</p></article>
-    <article><h3>Shared and accountable</h3><p>Invite your partner or accountant as owner, member or read-only viewer. Every change lands in an activity log.</p></article>
+    <article><h2>All your accounts</h2><p>Checking, savings, credit card and cash, with balances and transfers that move money without counting it as spending.</p></article>
+    <article><h2>Budgets that warn early</h2><p>Each budget projects where the month will end at today's pace, and warns you while there's still time to change course.</p></article>
+    <article><h2>Bills on autopilot</h2><p>Rent, salary and subscriptions book themselves on their day, exactly once, even when two of you are signed in.</p></article>
+    <article><h2>Bank CSV import</h2><p>Drop in a statement from almost any bank. Spendwise reads the format, suggests categories and skips rows it already has.</p></article>
+    <article><h2>Insights, not just totals</h2><p>Month against month, day by day: the merchants and categories that moved, your savings rate and what subscriptions cost.</p></article>
+    <article><h2>Shared and accountable</h2><p>Invite your partner or accountant as owner, member or read-only viewer. Every change lands in an activity log.</p></article>
   </section>
   <section id="sign-in" class="auth wrap">
     <div class="card auth-card">
       <h2 id="auth-title">Sign in</h2>
       <form id="auth-form">
+        <p id="join-note" class="muted small" hidden>You have an invitation to a shared household. Create an account with the email it was sent to, or sign in if you have one.</p>
         <label id="name-field" hidden>Your name <input id="name" autocomplete="name" maxlength="80"></label>
         <label>Email <input id="email" type="email" autocomplete="username" required></label>
         <label>Password <input id="password" type="password" autocomplete="current-password" minlength="10" required></label>
@@ -64,7 +65,7 @@
     </div>
   </section>
   <footer class="land-foot wrap muted small">Spendwise is a portfolio project built with AI-assisted engineering. FastAPI, PostgreSQL and plain JavaScript. <a href="https://github.com/csjony/expense-api">Source</a></footer>
-</div>
+</main>
 
 <!-- The app -->
 <div id="shell" hidden>

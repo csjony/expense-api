@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,12 +17,19 @@ router = APIRouter(prefix="/recurring", tags=["recurring"])
 PER_MONTH = {"weekly": Decimal("52") / 12, "monthly": Decimal("1"), "yearly": Decimal("1") / 12}
 
 
-def advance(day: date, cadence: str, anchor: int | None = None) -> date:
-    """The next date after `day`. Monthly and yearly keep the original day of the month
-    (`anchor`), so a rule on the 31st lands on the 30th in April and the 31st again in May."""
+# How far back a rule may start. Booking catches up on every missed payment, so a start in
+# the year 1900 would write thousands of them.
+FURTHEST_BACK = timedelta(days=400)
+
+
+def advance(day: date, cadence: str, anchor: int) -> date:
+    (
+        """The next date after `day`. Monthly and yearly keep the rule's own day
+    (`anchor`, stored with the rule): the 31st lands on April 30th and is back on May 31st."""
+        ""
+    )
     if cadence == "weekly":
         return day + timedelta(days=7)
-    anchor = anchor or day.day
     months = 1 if cadence == "monthly" else 12
     y, m = divmod(day.month - 1 + months, 12)
     year, month = day.year + y, m + 1
@@ -63,7 +70,6 @@ def run_due(db: Session, household_id: int, today: date, actor_id: int | None = 
     ).unique()
     created = 0
     for rule in rules:
-        anchor = rule.next_date.day
         while rule.next_date <= today:
             db.add(
                 Transaction(
@@ -79,9 +85,17 @@ def run_due(db: Session, household_id: int, today: date, actor_id: int | None = 
                     recurring_id=rule.id,
                 )
             )
-            rule.next_date = advance(rule.next_date, rule.cadence, anchor)
+            rule.next_date = advance(rule.next_date, rule.cadence, rule.day_of_month)
             created += 1
     return created
+
+
+def check_start(day: date) -> None:
+    if not date.today() - FURTHEST_BACK <= day <= date.today() + timedelta(days=3660):
+        raise HTTPException(
+            422,
+            "The next date has to be within the last year or the next ten",
+        )
 
 
 @router.get("", response_model=list[RecurringOut])
@@ -101,7 +115,10 @@ def create_rule(
     require_writer(user)
     open_account(db, user, body.account_id)
     check_category(db, user, body.category_id, body.kind)
-    rule = RecurringRule(household_id=user.household_id, **body.model_dump())
+    check_start(body.next_date)
+    rule = RecurringRule(
+        household_id=user.household_id, day_of_month=body.next_date.day, **body.model_dump()
+    )
     db.add(rule)
     db.flush()
     db.refresh(rule)
@@ -126,8 +143,15 @@ def update_rule(
 ):
     require_writer(user)
     rule = get_in_household(db, RecurringRule, user, rule_id, "Recurring payment")
+    # Locked against a booking run, which moves next_date on.
+    db.refresh(rule, with_for_update={"of": RecurringRule})
     open_account(db, user, body.account_id)
     check_category(db, user, body.category_id, body.kind)
+    if body.next_date != rule.next_date:
+        # Only a new date changes the day it belongs to; editing the amount while the 31st
+        # sits on the 30th doesn't.
+        check_start(body.next_date)
+        rule.day_of_month = body.next_date.day
     for field, value in body.model_dump().items():
         setattr(rule, field, value)
     db.flush()
@@ -157,7 +181,9 @@ def run(
     """Books every recurring payment that is due. Safe to call repeatedly: each occurrence
     is booked once. The web app calls it when someone signs in."""
     require_writer(user)
-    created = run_due(db, user.household_id, today or date.today(), user.id)
+    # A caller east of the server may already be on tomorrow, but never further ahead.
+    day = min(today or date.today(), date.today() + timedelta(days=1))
+    created = run_due(db, user.household_id, day, user.id)
     if created:
         audit(db, user, "recurring.run", "recurring", None, f"Booked {created} recurring payments")
     db.commit()
