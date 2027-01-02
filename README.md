@@ -26,7 +26,7 @@
 
 ![Spendwise walkthrough: overview, transactions, budgets, CSV import, insights and household roles](docs/walkthrough.gif)
 
-A FastAPI and PostgreSQL REST API with a web app on top: JWT sign-in, household roles, an audit log, Alembic migrations, 25 tests against a real database, Docker and CI. API docs are at [`/docs`](https://spendwise-demo-4cq2.onrender.com/docs).
+A FastAPI and PostgreSQL REST API with a web app on top: JWT sign-in, household roles, an audit log, Alembic migrations, 54 tests against a real database, Docker and CI. API docs are at [`/docs`](https://spendwise-demo-4cq2.onrender.com/docs).
 
 The live app runs on a free server that sleeps when idle, so the first visit can take about a minute; the data is made up and resets when it restarts. The demo site opens instantly: screenshots CI takes of the running app on every push.
 
